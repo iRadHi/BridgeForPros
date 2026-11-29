@@ -1,0 +1,308 @@
+import { useState, type ClipboardEvent, type DragEvent } from 'react'
+import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { imageUrl, type Question, type Task } from '../lib/api'
+import Modal from './Modal'
+
+export interface NewImage {
+  data: Blob
+  name: string
+  mime: string
+}
+
+interface Props {
+  task: Task
+  questions: Question[]
+  solutions: Map<string, string>
+  disabled: boolean
+  onSaveTask: (t: Task, patch: Pick<Task, 'title' | 'instructions' | 'url'>) => void
+  onDeleteTask: (t: Task) => void
+  onAddImages: (t: Task, images: NewImage[]) => void
+  onImportWord: (t: Task, file: File) => void
+  onReorder: (t: Task, ordered: Question[]) => void
+  onSaveQuestion: (q: Question, solution: string) => void
+  onDeleteQuestion: (q: Question) => void
+  onAddImageToQuestion: (q: Question, file: File) => void
+  onRemoveImage: (q: Question, path: string) => void
+}
+
+const imagesFrom = (files: FileList | File[]) =>
+  [...files]
+    .filter((f) => f.type.startsWith('image/'))
+    .map((f) => ({ data: f as Blob, name: f.name || 'image.png', mime: f.type }))
+
+/** One section of a homework: a question set or a task (site / reading). */
+export default function SectionEditor(p: Props) {
+  const [title, setTitle] = useState(p.task.title)
+  const [instructions, setInstructions] = useState(p.task.instructions)
+  const [url, setUrl] = useState(p.task.url ?? '')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const isSet = p.task.kind === 'question_set'
+  const dirty = title !== p.task.title || instructions !== p.task.instructions || url !== (p.task.url ?? '')
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  )
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const from = p.questions.findIndex((q) => q.id === active.id)
+    const to = p.questions.findIndex((q) => q.id === over.id)
+    p.onReorder(p.task, arrayMove(p.questions, from, to))
+  }
+
+  const add = (images: NewImage[]) => {
+    if (images.length) p.onAddImages(p.task, images)
+  }
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    setDragOver(false)
+    const files = [...e.dataTransfer.files]
+    const word = files.find((f) => f.name.toLowerCase().endsWith('.docx'))
+    if (word) p.onImportWord(p.task, word)
+    else add(imagesFrom(files))
+  }
+
+  const onPaste = (e: ClipboardEvent) => {
+    const images = imagesFrom(e.clipboardData.files)
+    if (images.length) {
+      e.preventDefault()
+      add(images)
+    }
+  }
+
+  // Paste button (mainly for phones): read images from the clipboard API.
+  const pasteFromClipboard = async () => {
+    try {
+      const items = await navigator.clipboard.read()
+      const images: NewImage[] = []
+      for (const item of items) {
+        const type = item.types.find((t) => t.startsWith('image/'))
+        if (type) images.push({ data: await item.getType(type), name: 'pasted.png', mime: type })
+      }
+      if (images.length) add(images)
+      else alert('אין תמונה בלוח ההעתקה')
+    } catch {
+      alert('לא הצלחתי לקרוא מלוח ההעתקה. נסה Ctrl+V או בחירת קובץ.')
+    }
+  }
+
+  const open = p.questions.find((q) => q.id === openId)
+
+  return (
+    <div className="card section">
+      <div className="row spread">
+        <span className="kind">{isSet ? '♠ סט שאלות' : '♦ מטלה'}</span>
+        <button className="danger small" disabled={p.disabled} onClick={() => p.onDeleteTask(p.task)}>
+          מחק סעיף
+        </button>
+      </div>
+      <label>
+        שם הסעיף
+        <input value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label>
+        הנחיות לסעיף
+        <textarea rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+      </label>
+      <label>
+        קישור (אופציונלי)
+        <input dir="ltr" type="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      {dirty && (
+        <button
+          disabled={p.disabled || !title}
+          onClick={() => p.onSaveTask(p.task, { title, instructions, url: url || null })}
+        >
+          שמור סעיף
+        </button>
+      )}
+
+      {isSet && (
+        <>
+          <h4 className="sub">
+            שאלות ({p.questions.length})
+            {p.questions.length > 1 && <span className="muted small"> · גרור כדי לשנות סדר</span>}
+          </h4>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={p.questions.map((q) => q.id)} strategy={rectSortingStrategy}>
+              <div className="q-grid">
+                {p.questions.map((q, i) => (
+                  <QuestionTile key={q.id} q={q} n={i + 1} onOpen={() => setOpenId(q.id)} />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+
+          <div
+            className={dragOver ? 'dropzone over' : 'dropzone'}
+            tabIndex={0}
+            onPaste={onPaste}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOver(true)
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={onDrop}
+          >
+            <p>
+              גרור לכאן תמונות של שאלות (או קובץ Word),
+              <br />
+              או לחץ כאן והדבק <span dir="ltr">Ctrl+V</span>. כל תמונה = שאלה חדשה.
+            </p>
+            <div className="row center-row">
+              <label className="button">
+                📷 בחר תמונות
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  disabled={p.disabled}
+                  onChange={(e) => {
+                    add(imagesFrom(e.target.files ?? []))
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              <button className="secondary" disabled={p.disabled} onClick={pasteFromClipboard}>
+                📋 הדבק
+              </button>
+              <label className="button secondary">
+                ייבוא מ-Word
+                <input
+                  type="file"
+                  accept=".docx"
+                  hidden
+                  disabled={p.disabled}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) p.onImportWord(p.task, f)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        </>
+      )}
+
+      {open && (
+        <QuestionSheet
+          key={open.id + open.image_paths.join()}
+          q={open}
+          n={p.questions.indexOf(open) + 1}
+          solution={p.solutions.get(open.id) ?? ''}
+          disabled={p.disabled}
+          onClose={() => setOpenId(null)}
+          onSave={p.onSaveQuestion}
+          onDelete={(q) => {
+            setOpenId(null)
+            p.onDeleteQuestion(q)
+          }}
+          onAddImage={p.onAddImageToQuestion}
+          onRemoveImage={p.onRemoveImage}
+        />
+      )}
+    </div>
+  )
+}
+
+function QuestionTile({ q, n, onOpen }: { q: Question; n: number; onOpen: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: q.id })
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      className={isDragging ? 'q-tile dragging' : 'q-tile'}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      onClick={onOpen}
+      {...attributes}
+      {...listeners}
+    >
+      <span className="q-num">{n}</span>
+      {q.image_paths[0] ? (
+        <img src={imageUrl(q.image_paths[0])} alt="" draggable={false} />
+      ) : (
+        <span className="q-text">{q.prompt || 'ללא תמונה'}</span>
+      )}
+      {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
+    </button>
+  )
+}
+
+function QuestionSheet(p: {
+  q: Question
+  n: number
+  solution: string
+  disabled: boolean
+  onClose: () => void
+  onSave: (q: Question, solution: string) => void
+  onDelete: (q: Question) => void
+  onAddImage: (q: Question, file: File) => void
+  onRemoveImage: (q: Question, path: string) => void
+}) {
+  const [prompt, setPrompt] = useState(p.q.prompt)
+  const [solution, setSolution] = useState(p.solution)
+
+  return (
+    <Modal title={`שאלה ${p.n}`} onClose={p.onClose}>
+        {p.q.image_paths.map((path) => (
+          <div key={path} className="img-wrap">
+            <img src={imageUrl(path)} alt="" />
+            <button className="danger small" disabled={p.disabled} onClick={() => p.onRemoveImage(p.q, path)}>
+              הסר תמונה
+            </button>
+          </div>
+        ))}
+        <label className="button small secondary">
+          + הוסף תמונה לשאלה
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            disabled={p.disabled}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) p.onAddImage(p.q, f)
+              e.target.value = ''
+            }}
+          />
+        </label>
+        <label>
+          טקסט לשאלה (אופציונלי)
+          <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+        </label>
+        <label>
+          פתרון רשמי (השחקן יראה אותו רק אחרי הדירוג)
+          <textarea rows={4} value={solution} onChange={(e) => setSolution(e.target.value)} />
+        </label>
+        <div className="sheet-actions">
+          <button className="danger" disabled={p.disabled} onClick={() => p.onDelete(p.q)}>
+            מחק שאלה
+          </button>
+          <button
+            disabled={p.disabled}
+            onClick={() => {
+              p.onSave({ ...p.q, prompt }, solution)
+              p.onClose()
+            }}
+          >
+            שמור
+          </button>
+        </div>
+    </Modal>
+  )
+}

@@ -1,0 +1,217 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../lib/auth'
+import {
+  check,
+  db,
+  gradeLabel,
+  imageUrl,
+  loadHomework,
+  loadSolutions,
+  statusOf,
+  type Answer,
+  type Completion,
+  fmtDateTime,
+  type Homework,
+  type Question,
+  type Submission,
+  type Task,
+} from '../lib/api'
+
+export default function PlayerHomework() {
+  const { id } = useParams()
+  const { profile } = useAuth()
+  const me = profile!.id
+
+  const [hw, setHw] = useState<Homework | null>(null)
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [answers, setAnswers] = useState<Map<string, Answer>>(new Map())
+  const [drafts, setDrafts] = useState<Map<string, string>>(new Map())
+  const [completions, setCompletions] = useState<Map<string, Completion>>(new Map())
+  const [solutions, setSolutions] = useState<Map<string, string>>(new Map())
+  const [submission, setSubmission] = useState<Submission | undefined>()
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const reload = async () => {
+    const data = await loadHomework(id!)
+    setHw(data.hw)
+    setTasks(data.tasks)
+    setQuestions(data.questions)
+    const qids = data.questions.map((q) => q.id)
+    const ans = qids.length
+      ? (check(await db().from('answers').select('*').eq('player_id', me).in('question_id', qids)) as Answer[])
+      : []
+    setAnswers(new Map(ans.map((a) => [a.question_id, a])))
+    setDrafts(new Map(ans.map((a) => [a.question_id, a.answer])))
+    const tids = data.tasks.map((t) => t.id)
+    const comps = tids.length
+      ? (check(await db().from('task_completions').select('*').eq('player_id', me).in('task_id', tids)) as Completion[])
+      : []
+    setCompletions(new Map(comps.map((c) => [c.task_id, c])))
+    setSolutions(await loadSolutions(qids))
+    const subs = check(
+      await db().from('submissions').select('*').eq('homework_id', id!).eq('player_id', me),
+    ) as Submission[]
+    setSubmission(subs[0])
+  }
+
+  useEffect(() => {
+    reload().catch((e) => setMsg(e.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  const save = async (submit: boolean) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const rows = questions
+        .filter((q) => !answers.get(q.id)?.grade && drafts.has(q.id))
+        .filter((q) => drafts.get(q.id) !== (answers.get(q.id)?.answer ?? ''))
+        .map((q) => ({ question_id: q.id, player_id: me, answer: drafts.get(q.id) ?? '' }))
+      if (rows.length) check(await db().from('answers').upsert(rows, { onConflict: 'question_id,player_id' }))
+      const comps = [...completions.values()].map(({ task_id, done, note, done_at }) => ({
+        task_id,
+        player_id: me,
+        done,
+        note,
+        done_at,
+      }))
+      if (comps.length) check(await db().from('task_completions').upsert(comps))
+      if (submit) {
+        check(
+          await db()
+            .from('submissions')
+            .upsert({ homework_id: id, player_id: me, submitted_at: new Date().toISOString() }),
+        )
+      }
+      await reload()
+      setMsg(submit ? 'הוגש! אפשר להמשיך לערוך עד שהמאמן בודק.' : 'נשמר')
+    } catch (e) {
+      setMsg('שגיאה: ' + (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const setCompletion = (taskId: string, patch: Partial<Completion>) => {
+    const cur = completions.get(taskId) ?? { task_id: taskId, player_id: me, done: false, note: '', done_at: null }
+    const next = { ...cur, ...patch }
+    setCompletions(new Map(completions).set(taskId, next))
+    return next
+  }
+
+  // "Done" is saved immediately so the time it was marked is recorded.
+  const toggleDone = async (taskId: string, done: boolean) => {
+    const c = setCompletion(taskId, { done, done_at: done ? new Date().toISOString() : null })
+    const { error } = await db().from('task_completions').upsert(c)
+    if (error) setMsg('שגיאה: ' + error.message)
+  }
+
+  if (!hw) return <p>{msg ?? 'טוען…'}</p>
+
+  return (
+    <section>
+      <p>
+        <Link to="/">→ כל השיעורים</Link>
+      </p>
+      <h2>{hw.title}</h2>
+      <p className="muted">
+        {statusOf(submission)}
+        {hw.due_date && ` · להגשה עד ${hw.due_date}`}
+      </p>
+      {hw.instructions && <p className="pre card">{hw.instructions}</p>}
+
+      {submission?.feedback && (
+        <div className="card feedback">
+          <h3>משוב המאמן</h3>
+          <p className="pre">{submission.feedback}</p>
+        </div>
+      )}
+
+      {tasks.map((t) => (
+        <div key={t.id} className="card">
+          <h3>{t.title}</h3>
+          {t.instructions && <p className="pre muted">{t.instructions}</p>}
+          {t.url && (
+            <a className="button secondary small" href={t.url} target="_blank" rel="noreferrer">
+              פתח קישור ↗
+            </a>
+          )}
+          {t.kind === 'question_set' &&
+            questions
+              .filter((q) => q.task_id === t.id)
+              .map((q, i) => {
+                const a = answers.get(q.id)
+                const solution = solutions.get(q.id)
+                return (
+                  <div key={q.id} className="question">
+                    <h4>שאלה {i + 1}</h4>
+                    {q.image_paths.map((p) => (
+                      <img key={p} src={imageUrl(p)} alt="" />
+                    ))}
+                    {q.prompt && <p className="pre">{q.prompt}</p>}
+                    <textarea
+                      rows={3}
+                      placeholder="התשובה שלך…"
+                      value={drafts.get(q.id) ?? ''}
+                      disabled={!!a?.grade}
+                      onChange={(e) => setDrafts(new Map(drafts).set(q.id, e.target.value))}
+                    />
+                    {a?.grade && (
+                      <div className={`grade ${a.grade}`}>
+                        <strong>{gradeLabel[a.grade]}</strong>
+                        {a.grade_comment && <p className="pre">{a.grade_comment}</p>}
+                        {solution && (
+                          <details>
+                            <summary>פתרון</summary>
+                            <p className="pre">{solution}</p>
+                          </details>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+          <DoneBox
+            c={completions.get(t.id)}
+            onToggle={(done) => toggleDone(t.id, done)}
+            onNote={(note) => setCompletion(t.id, { note })}
+          />
+        </div>
+      ))}
+
+      <div className="sticky-actions">
+        {msg && <span>{msg}</span>}
+        <button className="secondary" disabled={busy} onClick={() => save(false)}>
+          שמור טיוטה
+        </button>
+        <button disabled={busy} onClick={() => save(true)}>
+          {submission?.submitted_at ? 'שמור והגש שוב' : 'הגש'}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function DoneBox({
+  c,
+  onToggle,
+  onNote,
+}: {
+  c: Completion | undefined
+  onToggle: (done: boolean) => void
+  onNote: (note: string) => void
+}) {
+  return (
+    <div className={c?.done ? 'done-box on' : 'done-box'}>
+      <label className="inline">
+        <input type="checkbox" checked={c?.done ?? false} onChange={(e) => onToggle(e.target.checked)} />
+        ביצעתי את הסעיף
+      </label>
+      {c?.done && c.done_at && <span className="muted small">סומן {fmtDateTime(c.done_at)}</span>}
+      <input placeholder="הערה (אופציונלי)" value={c?.note ?? ''} onChange={(e) => onNote(e.target.value)} />
+    </div>
+  )
+}

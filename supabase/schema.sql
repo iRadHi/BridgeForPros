@@ -1,0 +1,298 @@
+-- =====================================================================
+-- Bridge Homework – database schema
+-- Run once in Supabase: Dashboard → SQL Editor → New query → paste → Run
+-- =====================================================================
+
+-- ---------- Tables ----------------------------------------------------
+
+create table public.profiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  username   text unique not null,
+  full_name  text not null default '',
+  role       text not null default 'player' check (role in ('admin','coach','player')),
+  coach_id   uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table public.homeworks (
+  id           uuid primary key default gen_random_uuid(),
+  coach_id     uuid not null references public.profiles(id) on delete cascade,
+  title        text not null,
+  instructions text not null default '',
+  due_date     date,
+  published    boolean not null default false,
+  created_at   timestamptz not null default now()
+);
+
+create table public.homework_players (
+  homework_id uuid references public.homeworks(id) on delete cascade,
+  player_id   uuid references public.profiles(id) on delete cascade,
+  primary key (homework_id, player_id)
+);
+
+-- A homework contains sections (tasks): a question set, or a task (site / reading) with done + note
+create table public.tasks (
+  id          uuid primary key default gen_random_uuid(),
+  homework_id uuid not null references public.homeworks(id) on delete cascade,
+  kind        text not null check (kind in ('question_set','external')),
+  title       text not null,
+  url         text,
+  instructions text not null default '',
+  position    int not null default 0
+);
+
+create table public.questions (
+  id         uuid primary key default gen_random_uuid(),
+  task_id    uuid not null references public.tasks(id) on delete cascade,
+  position   int not null default 0,
+  label      text not null default '',
+  prompt     text not null default '',
+  image_paths text[] not null default '{}'  -- paths inside storage bucket 'question-images'
+);
+
+-- Kept in a separate table so players only see it after grading
+create table public.question_solutions (
+  question_id uuid primary key references public.questions(id) on delete cascade,
+  solution    text not null default ''
+);
+
+create table public.answers (
+  id            uuid primary key default gen_random_uuid(),
+  question_id   uuid not null references public.questions(id) on delete cascade,
+  player_id     uuid not null references public.profiles(id) on delete cascade,
+  answer        text not null default '',
+  updated_at    timestamptz not null default now(),
+  grade         text check (grade in ('correct','partial','wrong')),
+  grade_comment text not null default '',
+  graded_at     timestamptz,
+  unique (question_id, player_id)
+);
+
+create table public.task_completions (
+  task_id    uuid references public.tasks(id) on delete cascade,
+  player_id  uuid references public.profiles(id) on delete cascade,
+  done       boolean not null default false,
+  note       text not null default '',
+  done_at    timestamptz,
+  primary key (task_id, player_id)
+);
+
+create table public.submissions (
+  homework_id  uuid references public.homeworks(id) on delete cascade,
+  player_id    uuid references public.profiles(id) on delete cascade,
+  submitted_at timestamptz,
+  feedback     text not null default '',
+  feedback_at  timestamptz,
+  primary key (homework_id, player_id)
+);
+
+-- ---------- Helper functions (security definer = bypass RLS inside) ---
+
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select role from profiles where id = auth.uid()
+$$;
+
+create or replace function public.my_coach_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select coach_id from profiles where id = auth.uid()
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'admin' from profiles where id = auth.uid()), false)
+$$;
+
+create or replace function public.is_my_player(p uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = p and coach_id = auth.uid())
+$$;
+
+create or replace function public.can_manage_homework(hw uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin()
+      or exists (select 1 from homeworks where id = hw and coach_id = auth.uid())
+$$;
+
+create or replace function public.can_see_homework(hw uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.can_manage_homework(hw)
+      or exists (select 1 from homework_players hp join homeworks h on h.id = hp.homework_id
+                 where hp.homework_id = hw and hp.player_id = auth.uid() and h.published)
+$$;
+
+create or replace function public.homework_of_task(t uuid) returns uuid
+language sql stable security definer set search_path = public as $$
+  select homework_id from tasks where id = t
+$$;
+
+create or replace function public.homework_of_question(q uuid) returns uuid
+language sql stable security definer set search_path = public as $$
+  select t.homework_id from questions qq join tasks t on t.id = qq.task_id where qq.id = q
+$$;
+
+-- ---------- New auth user → profile -----------------------------------
+-- The create-user Edge Function passes username/full_name/role/coach_id as metadata.
+-- A user added by hand in the dashboard becomes a 'player'; promote with:
+--   update profiles set role = 'admin' where username = '...';
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, username, full_name, role, coach_id)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)),
+    coalesce(new.raw_user_meta_data->>'full_name', ''),
+    coalesce(new.raw_user_meta_data->>'role', 'player'),
+    nullif(new.raw_user_meta_data->>'coach_id', '')::uuid
+  );
+  return new;
+end $$;
+
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------- Guards: players can't grade, graded answers are locked ----
+
+create or replace function public.guard_answer() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.can_manage_homework(public.homework_of_question(new.question_id)) then
+    if new.grade is distinct from old.grade then new.graded_at := now(); end if;
+    return new;
+  end if;
+  -- player
+  if old.grade is not null then
+    raise exception 'התשובה כבר נבדקה ואי אפשר לערוך אותה';
+  end if;
+  new.grade := old.grade; new.grade_comment := old.grade_comment; new.graded_at := old.graded_at;
+  new.updated_at := now();
+  return new;
+end $$;
+
+create trigger answers_guard before update on public.answers
+  for each row execute function public.guard_answer();
+
+create or replace function public.guard_submission() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.can_manage_homework(new.homework_id) then
+    if new.feedback is distinct from old.feedback then new.feedback_at := now(); end if;
+    return new;
+  end if;
+  new.feedback := old.feedback; new.feedback_at := old.feedback_at;
+  return new;
+end $$;
+
+create trigger submissions_guard before update on public.submissions
+  for each row execute function public.guard_submission();
+
+-- ---------- Row Level Security ----------------------------------------
+
+alter table public.profiles           enable row level security;
+alter table public.homeworks          enable row level security;
+alter table public.homework_players   enable row level security;
+alter table public.tasks              enable row level security;
+alter table public.questions          enable row level security;
+alter table public.question_solutions enable row level security;
+alter table public.answers            enable row level security;
+alter table public.task_completions   enable row level security;
+alter table public.submissions        enable row level security;
+
+-- profiles: self, admin, coach sees own players, player sees own coach
+create policy profiles_select on public.profiles for select using (
+  id = auth.uid() or public.is_admin() or coach_id = auth.uid() or id = public.my_coach_id()
+);
+create policy profiles_admin_update on public.profiles for update
+  using (public.is_admin()) with check (public.is_admin());
+create policy profiles_admin_delete on public.profiles for delete using (public.is_admin());
+
+-- homeworks
+-- coach_id check is inline: during INSERT ... RETURNING the helper can't see the new row yet
+create policy hw_select on public.homeworks for select
+  using (coach_id = auth.uid() or public.can_see_homework(id));
+create policy hw_insert on public.homeworks for insert
+  with check (public.is_admin() or (coach_id = auth.uid() and public.my_role() = 'coach'));
+create policy hw_update on public.homeworks for update
+  using (public.can_manage_homework(id)) with check (public.can_manage_homework(id));
+create policy hw_delete on public.homeworks for delete using (public.can_manage_homework(id));
+
+-- homework_players
+create policy hp_select on public.homework_players for select
+  using (player_id = auth.uid() or public.can_manage_homework(homework_id));
+create policy hp_insert on public.homework_players for insert
+  with check (public.can_manage_homework(homework_id) and (public.is_admin() or public.is_my_player(player_id)));
+create policy hp_delete on public.homework_players for delete
+  using (public.can_manage_homework(homework_id));
+
+-- tasks
+create policy tasks_select on public.tasks for select using (public.can_see_homework(homework_id));
+create policy tasks_write on public.tasks for all
+  using (public.can_manage_homework(homework_id)) with check (public.can_manage_homework(homework_id));
+
+-- questions
+create policy q_select on public.questions for select
+  using (public.can_see_homework(public.homework_of_task(task_id)));
+create policy q_write on public.questions for all
+  using (public.can_manage_homework(public.homework_of_task(task_id)))
+  with check (public.can_manage_homework(public.homework_of_task(task_id)));
+
+-- solutions: staff always; player only after their answer was graded
+create policy sol_select on public.question_solutions for select using (
+  public.can_manage_homework(public.homework_of_question(question_id))
+  or exists (select 1 from public.answers a
+             where a.question_id = question_solutions.question_id
+               and a.player_id = auth.uid() and a.grade is not null)
+);
+create policy sol_write on public.question_solutions for all
+  using (public.can_manage_homework(public.homework_of_question(question_id)))
+  with check (public.can_manage_homework(public.homework_of_question(question_id)));
+
+-- answers
+create policy ans_select on public.answers for select
+  using (player_id = auth.uid() or public.can_manage_homework(public.homework_of_question(question_id)));
+create policy ans_insert on public.answers for insert
+  with check (player_id = auth.uid() and grade is null
+              and public.can_see_homework(public.homework_of_question(question_id)));
+create policy ans_update on public.answers for update
+  using (player_id = auth.uid() or public.can_manage_homework(public.homework_of_question(question_id)));
+
+-- task_completions
+create policy tc_select on public.task_completions for select
+  using (player_id = auth.uid() or public.can_manage_homework(public.homework_of_task(task_id)));
+create policy tc_insert on public.task_completions for insert
+  with check (player_id = auth.uid() and public.can_see_homework(public.homework_of_task(task_id)));
+create policy tc_update on public.task_completions for update using (player_id = auth.uid());
+
+-- submissions
+create policy sub_select on public.submissions for select
+  using (player_id = auth.uid() or public.can_manage_homework(homework_id));
+create policy sub_insert on public.submissions for insert
+  with check ((player_id = auth.uid() and public.can_see_homework(homework_id))
+              or public.can_manage_homework(homework_id));
+create policy sub_update on public.submissions for update
+  using (player_id = auth.uid() or public.can_manage_homework(homework_id));
+
+-- ---------- Storage: question images ----------------------------------
+-- Public read (images are bridge diagrams), write only for admin/coach.
+
+insert into storage.buckets (id, name, public) values ('question-images', 'question-images', true)
+  on conflict (id) do nothing;
+
+create policy qimg_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'question-images' and public.my_role() in ('admin','coach'));
+create policy qimg_update on storage.objects for update to authenticated
+  using (bucket_id = 'question-images' and public.my_role() in ('admin','coach'));
+create policy qimg_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'question-images' and public.my_role() in ('admin','coach'));
+
+-- ---------- Grants (newer Supabase projects don't auto-grant) ---------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+
+-- Storage delete needs a select policy too
+create policy qimg_select on storage.objects for select to authenticated
+  using (bucket_id = 'question-images' and public.my_role() in ('admin','coach'));

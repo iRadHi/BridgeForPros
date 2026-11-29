@@ -1,0 +1,116 @@
+import { supabase } from './supabase'
+
+export type Grade = 'correct' | 'partial' | 'wrong'
+
+export interface Homework {
+  id: string
+  coach_id: string
+  title: string
+  instructions: string
+  due_date: string | null
+  published: boolean
+}
+
+export interface Task {
+  id: string
+  homework_id: string
+  kind: 'question_set' | 'external'
+  title: string
+  url: string | null
+  instructions: string
+  position: number
+}
+
+export interface Question {
+  id: string
+  task_id: string
+  position: number
+  label: string
+  prompt: string
+  image_paths: string[]
+}
+
+export interface Answer {
+  id: string
+  question_id: string
+  player_id: string
+  answer: string
+  grade: Grade | null
+  grade_comment: string
+  graded_at: string | null
+}
+
+export interface Submission {
+  homework_id: string
+  player_id: string
+  submitted_at: string | null
+  feedback: string
+  feedback_at: string | null
+}
+
+export interface Completion {
+  task_id: string
+  player_id: string
+  done: boolean
+  note: string
+  done_at: string | null
+}
+
+export const gradeLabel: Record<Grade, string> = { correct: '✅ נכון', partial: '🟡 חלקי', wrong: '❌ לא נכון' }
+
+export const BUCKET = 'question-images'
+export const imageUrl = (path: string) => supabase!.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
+
+export const db = () => supabase!
+
+/** Throw on Supabase error so callers can show one message. */
+export function check<T>(res: { data: T; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message)
+  return res.data
+}
+
+/** Homework with its tasks and questions, sorted. */
+export async function loadHomework(id: string) {
+  const hw = check(await db().from('homeworks').select('*').eq('id', id).single()) as Homework
+  const tasks = check(await db().from('tasks').select('*').eq('homework_id', id).order('position')) as Task[]
+  const questions = tasks.length
+    ? (check(
+        await db()
+          .from('questions')
+          .select('*')
+          .in(
+            'task_id',
+            tasks.map((t) => t.id),
+          )
+          .order('position'),
+      ) as Question[])
+    : []
+  return { hw, tasks, questions }
+}
+
+/** Solutions visible to the current user (players: only for graded questions – enforced by RLS). */
+export async function loadSolutions(questionIds: string[]) {
+  if (!questionIds.length) return new Map<string, string>()
+  const rows = check(
+    await db().from('question_solutions').select('question_id, solution').in('question_id', questionIds),
+  ) as { question_id: string; solution: string }[]
+  return new Map(rows.map((r) => [r.question_id, r.solution]))
+}
+
+export function statusOf(sub: Submission | undefined) {
+  if (sub?.feedback_at) return 'נבדק'
+  if (sub?.submitted_at) return 'הוגש'
+  return 'לא הוגש'
+}
+
+/** Delete a homework (cascades to tasks, questions, answers) and its images in storage. */
+export async function deleteHomework(id: string) {
+  const { questions } = await loadHomework(id)
+  check(await db().from('homeworks').delete().eq('id', id))
+  const paths = questions.flatMap((q) => q.image_paths)
+  if (paths.length) await db().storage.from(BUCKET).remove(paths)
+}
+
+export const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('he-IL') : '')
+export const fmtDateTime = (d: string | null) =>
+  d ? new Date(d).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : ''
