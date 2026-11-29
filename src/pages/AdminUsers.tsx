@@ -31,6 +31,9 @@ export default function AdminUsers() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  // Password field stays read-only until the user focuses it, so the browser can't silently
+  // autofill a saved password into it (which would overwrite the user's password on save).
+  const [pwArmed, setPwArmed] = useState(false)
 
   const load = () =>
     supabase!
@@ -56,6 +59,7 @@ export default function AdminUsers() {
 
   const open = (u?: Profile) => {
     setError(null)
+    setPwArmed(false)
     setForm(
       u
         ? {
@@ -163,7 +167,7 @@ export default function AdminUsers() {
 
       {form && (
         <Modal title={isNew ? 'משתמש חדש' : 'עדכון משתמש'} onClose={() => setForm(null)}>
-          <form onSubmit={save}>
+          <form onSubmit={save} autoComplete="off">
             <label>
               שם מלא
               <input autoFocus value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
@@ -172,6 +176,8 @@ export default function AdminUsers() {
               שם משתמש (אנגלית, לכניסה)
               <input
                 dir="ltr"
+                name="bridge-username"
+                autoComplete="off"
                 autoCapitalize="none"
                 value={form.username}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
@@ -193,7 +199,10 @@ export default function AdminUsers() {
               <input
                 dir="ltr"
                 type="password"
+                name="bridge-new-password"
                 autoComplete="new-password"
+                readOnly={!pwArmed}
+                onFocus={() => setPwArmed(true)}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
               />

@@ -24,9 +24,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe()
   }, [])
 
+  // Supabase hands us a new session object on every token refresh (e.g. when the tab regains focus).
+  // Reload the profile only when the signed-in user actually changes, so the page isn't torn down
+  // and unsaved typing isn't lost.
+  const userId = session?.user.id
+
   useEffect(() => {
     if (!supabase) return
-    if (!session) {
+    if (!userId) {
       setProfile(null)
       setLoading(false)
       return
@@ -35,13 +40,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase
       .from('profiles')
       .select('*')
-      .eq('id', session.user.id)
+      .eq('id', userId)
       .single()
       .then(({ data }) => {
         setProfile(data as Profile | null)
         setLoading(false)
       })
-  }, [session])
+  }, [userId])
 
   const signIn = async (username: string, password: string) => {
     const { error } = await supabase!.auth.signInWithPassword({ email: usernameToEmail(username), password })
