@@ -86,6 +86,12 @@ create table public.submissions (
   primary key (homework_id, player_id)
 );
 
+-- Contact email (for future notifications). Separate table: only admin + self can read.
+create table public.user_emails (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  email   text not null
+);
+
 -- ---------- Helper functions (security definer = bypass RLS inside) ---
 
 create or replace function public.my_role() returns text
@@ -200,6 +206,7 @@ alter table public.question_solutions enable row level security;
 alter table public.answers            enable row level security;
 alter table public.task_completions   enable row level security;
 alter table public.submissions        enable row level security;
+alter table public.user_emails        enable row level security;
 
 -- profiles: self, admin, coach sees own players, player sees own coach
 create policy profiles_select on public.profiles for select using (
@@ -208,6 +215,10 @@ create policy profiles_select on public.profiles for select using (
 create policy profiles_admin_update on public.profiles for update
   using (public.is_admin()) with check (public.is_admin());
 create policy profiles_admin_delete on public.profiles for delete using (public.is_admin());
+
+-- user_emails: admin + self only; writes go through the create-user function (service role)
+create policy ue_select on public.user_emails for select
+  using (user_id = auth.uid() or public.is_admin());
 
 -- homeworks
 -- coach_id check is inline: during INSERT ... RETURNING the helper can't see the new row yet

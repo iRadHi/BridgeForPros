@@ -4,8 +4,16 @@ import Modal from '../components/Modal'
 
 const roleLabel: Record<Role, string> = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
-type Form = { id?: string; username: string; full_name: string; password: string; role: Role; coach_id: string }
-const emptyForm: Form = { username: '', full_name: '', password: '', role: 'player', coach_id: '' }
+type Form = {
+  id?: string
+  username: string
+  full_name: string
+  email: string
+  password: string
+  role: Role
+  coach_id: string
+}
+const emptyForm: Form = { username: '', full_name: '', email: '', password: '', role: 'player', coach_id: '' }
 
 /** Call the user-management Edge Function and surface its error message. */
 async function callUsers(body: object) {
@@ -18,6 +26,7 @@ async function callUsers(body: object) {
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<Profile[]>([])
+  const [emails, setEmails] = useState<Map<string, string>>(new Map())
   const [form, setForm] = useState<Form | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -30,6 +39,10 @@ export default function AdminUsers() {
       .order('role')
       .order('full_name')
       .then(({ data }) => setUsers((data ?? []) as Profile[]))
+      .then(() => supabase!.from('user_emails').select('user_id, email'))
+      .then(({ data }) =>
+        setEmails(new Map(((data ?? []) as { user_id: string; email: string }[]).map((r) => [r.user_id, r.email]))),
+      )
 
   useEffect(() => {
     load()
@@ -45,7 +58,15 @@ export default function AdminUsers() {
     setError(null)
     setForm(
       u
-        ? { id: u.id, username: u.username, full_name: u.full_name, password: '', role: u.role, coach_id: u.coach_id ?? '' }
+        ? {
+            id: u.id,
+            username: u.username,
+            full_name: u.full_name,
+            email: emails.get(u.id) ?? '',
+            password: '',
+            role: u.role,
+            coach_id: u.coach_id ?? '',
+          }
         : { ...emptyForm, coach_id: coaches.length === 1 ? coaches[0].id : '' },
     )
   }
@@ -100,6 +121,7 @@ export default function AdminUsers() {
               <th className="hide-sm">שם משתמש</th>
               <th>תפקיד</th>
               <th className="hide-sm">מאמן</th>
+              <th className="hide-sm">אימייל</th>
               <th className="actions-col" />
             </tr>
           </thead>
@@ -120,6 +142,9 @@ export default function AdminUsers() {
                   {u.role === 'player' && <div className="muted small show-sm">{nameOf(u.coach_id)}</div>}
                 </td>
                 <td className="hide-sm">{u.role === 'player' ? nameOf(u.coach_id) : ''}</td>
+                <td className="hide-sm muted small" dir="ltr">
+                  {emails.get(u.id) ?? ''}
+                </td>
                 <td className="actions-col">
                   <button className="link" onClick={() => open(u)}>
                     עדכון
@@ -150,6 +175,17 @@ export default function AdminUsers() {
                 autoCapitalize="none"
                 value={form.username}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
+              />
+            </label>
+            <label>
+              אימייל (לשליחת הודעות בעתיד)
+              <input
+                dir="ltr"
+                type="email"
+                autoComplete="off"
+                placeholder="name@example.com"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </label>
             <label>
