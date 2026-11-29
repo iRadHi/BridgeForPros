@@ -132,7 +132,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- New auth user → profile -----------------------------------
--- The create-user Edge Function passes username/full_name/role/coach_id as metadata.
+-- Always a plain player with no coach: role/coach are set only by the create-user
+-- Edge Function (service role), so a direct sign-up can't grant itself a role.
 -- A user added by hand in the dashboard becomes a 'player'; promote with:
 --   update profiles set role = 'admin' where username = '...';
 
@@ -144,8 +145,8 @@ begin
     new.id,
     coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)),
     coalesce(new.raw_user_meta_data->>'full_name', ''),
-    coalesce(new.raw_user_meta_data->>'role', 'player'),
-    nullif(new.raw_user_meta_data->>'coach_id', '')::uuid
+    'player',
+    null
   );
   return new;
 end $$;

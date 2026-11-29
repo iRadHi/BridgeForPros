@@ -83,8 +83,14 @@ Deno.serve(async (req) => {
     email: `${username}@bridge.local`,
     password,
     email_confirm: true,
-    user_metadata: { username, full_name, role, coach_id: role === 'player' ? coach ?? '' : '' },
+    user_metadata: { username, full_name },
   })
   if (error) return json({ error: error.message }, 400)
+  // The signup trigger always creates a plain player; set the real role and coach here.
+  const { error: roleError } = await admin
+    .from('profiles')
+    .update({ role, coach_id: role === 'player' ? coach : null })
+    .eq('id', data.user.id)
+  if (roleError) return json({ error: roleError.message }, 500)
   return json({ id: data.user.id })
 })
