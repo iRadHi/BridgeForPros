@@ -8,6 +8,7 @@ interface AuthState {
   profile: Profile | null
   signIn: (username: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
+  reloadProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -53,12 +54,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? 'שם משתמש או סיסמה שגויים' : null
   }
 
+  // Refresh the profile in place (no loading screen), e.g. after the user edits their name.
+  const reloadProfile = async () => {
+    if (!userId) return
+    const { data } = await supabase!.from('profiles').select('*').eq('id', userId).single()
+    if (data) setProfile(data as Profile)
+  }
+
   const signOut = async () => {
     await supabase!.auth.signOut()
   }
 
   return (
-    <AuthContext.Provider value={{ loading, session, profile, signIn, signOut }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ loading, session, profile, signIn, signOut, reloadProfile }}>
+      {children}
+    </AuthContext.Provider>
   )
 }
 

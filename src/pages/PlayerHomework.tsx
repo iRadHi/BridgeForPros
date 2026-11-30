@@ -33,6 +33,14 @@ export default function PlayerHomework() {
   const [submission, setSubmission] = useState<Submission | undefined>()
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Sections start collapsed; the player opens the one they're working on.
+  const [openTasks, setOpenTasks] = useState<Set<string>>(new Set())
+  const toggleOpen = (taskId: string) => {
+    const next = new Set(openTasks)
+    if (next.has(taskId)) next.delete(taskId)
+    else next.add(taskId)
+    setOpenTasks(next)
+  }
 
   const reload = async () => {
     const data = await loadHomework(id!)
@@ -69,7 +77,11 @@ export default function PlayerHomework() {
       const rows = questions
         .filter((q) => !answers.get(q.id)?.grade && drafts.has(q.id))
         .filter((q) => drafts.get(q.id) !== (answers.get(q.id)?.answer ?? ''))
-        .map((q) => ({ question_id: q.id, player_id: me, answer: drafts.get(q.id) ?? '' }))
+        .map((q) => ({
+          question_id: q.id,
+          player_id: me,
+          answer: drafts.get(q.id) ?? '',
+        }))
       if (rows.length) check(await db().from('answers').upsert(rows, { onConflict: 'question_id,player_id' }))
       const comps = [...completions.values()].map(({ task_id, done, note, done_at }) => ({
         task_id,
@@ -81,9 +93,11 @@ export default function PlayerHomework() {
       if (comps.length) check(await db().from('task_completions').upsert(comps))
       if (submit) {
         check(
-          await db()
-            .from('submissions')
-            .upsert({ homework_id: id, player_id: me, submitted_at: new Date().toISOString() }),
+          await db().from('submissions').upsert({
+            homework_id: id,
+            player_id: me,
+            submitted_at: new Date().toISOString(),
+          }),
         )
       }
       await reload()
@@ -96,7 +110,13 @@ export default function PlayerHomework() {
   }
 
   const setCompletion = (taskId: string, patch: Partial<Completion>) => {
-    const cur = completions.get(taskId) ?? { task_id: taskId, player_id: me, done: false, note: '', done_at: null }
+    const cur = completions.get(taskId) ?? {
+      task_id: taskId,
+      player_id: me,
+      done: false,
+      note: '',
+      done_at: null,
+    }
     const next = { ...cur, ...patch }
     setCompletions(new Map(completions).set(taskId, next))
     return next
@@ -104,7 +124,10 @@ export default function PlayerHomework() {
 
   // "Done" is saved immediately so the time it was marked is recorded.
   const toggleDone = async (taskId: string, done: boolean) => {
-    const c = setCompletion(taskId, { done, done_at: done ? new Date().toISOString() : null })
+    const c = setCompletion(taskId, {
+      done,
+      done_at: done ? new Date().toISOString() : null,
+    })
     const { error } = await db().from('task_completions').upsert(c)
     if (error) setMsg('שגיאה: ' + error.message)
   }
@@ -114,7 +137,7 @@ export default function PlayerHomework() {
   return (
     <section>
       <p>
-        <Link to="/">→ כל השיעורים</Link>
+        <Link to="/hw">→ כל השיעורים</Link>
       </p>
       <h2>{hw.title}</h2>
       <p className="muted">
@@ -130,57 +153,77 @@ export default function PlayerHomework() {
         </div>
       )}
 
-      {tasks.map((t) => (
-        <div key={t.id} className="card">
-          <h3>{t.title}</h3>
-          {t.instructions && <p className="pre muted">{t.instructions}</p>}
-          {t.url && (
-            <a className="button secondary small" href={t.url} target="_blank" rel="noreferrer">
-              פתח קישור ↗
-            </a>
-          )}
-          {t.kind === 'question_set' &&
-            questions
-              .filter((q) => q.task_id === t.id)
-              .map((q, i) => {
-                const a = answers.get(q.id)
-                const solution = solutions.get(q.id)
-                return (
-                  <div key={q.id} className="question">
-                    <h4>שאלה {i + 1}</h4>
-                    {q.image_paths.map((p) => (
-                      <img key={p} src={imageUrl(p)} alt="" />
-                    ))}
-                    {q.prompt && <p className="pre">{q.prompt}</p>}
-                    <textarea
-                      rows={3}
-                      placeholder="התשובה שלך…"
-                      value={drafts.get(q.id) ?? ''}
-                      disabled={!!a?.grade}
-                      onChange={(e) => setDrafts(new Map(drafts).set(q.id, e.target.value))}
-                    />
-                    {a?.grade && (
-                      <div className={`grade ${a.grade}`}>
-                        <strong>{gradeLabel[a.grade]}</strong>
-                        {a.grade_comment && <p className="pre">{a.grade_comment}</p>}
-                        {solution && (
-                          <details>
-                            <summary>פתרון</summary>
-                            <p className="pre">{solution}</p>
-                          </details>
+      {tasks.map((t) => {
+        const qs = questions.filter((q) => q.task_id === t.id)
+        const answered = qs.filter((q) => (drafts.get(q.id) ?? '').trim()).length
+        const isOpen = openTasks.has(t.id)
+        const done = completions.get(t.id)?.done
+        return (
+          <div key={t.id} className={isOpen ? 'card section-acc open' : 'card section-acc'}>
+            <button type="button" className="acc-head" aria-expanded={isOpen} onClick={() => toggleOpen(t.id)}>
+              <span className={done ? 'acc-check on' : 'acc-check'}>{done ? '✓' : ''}</span>
+              <span className="acc-title">
+                <strong>{t.title}</strong>
+                <span className="muted small">
+                  {t.kind === 'question_set' ? `${answered}/${qs.length} שאלות נענו` : 'מטלה'}
+                  {done ? ' · בוצע' : ''}
+                </span>
+              </span>
+              <span className="acc-chev" aria-hidden>
+                ‹
+              </span>
+            </button>
+            {isOpen && (
+              <div className="acc-body">
+                {t.instructions && <p className="pre muted">{t.instructions}</p>}
+                {t.url && (
+                  <a className="button secondary small" href={t.url} target="_blank" rel="noreferrer">
+                    פתח קישור ↗
+                  </a>
+                )}
+                {t.kind === 'question_set' &&
+                  qs.map((q, i) => {
+                    const a = answers.get(q.id)
+                    const solution = solutions.get(q.id)
+                    return (
+                      <div key={q.id} className="question">
+                        <h4>שאלה {i + 1}</h4>
+                        {q.image_paths.map((p) => (
+                          <img key={p} src={imageUrl(p)} alt="" />
+                        ))}
+                        {q.prompt && <p className="pre">{q.prompt}</p>}
+                        <textarea
+                          rows={3}
+                          placeholder="התשובה שלך…"
+                          value={drafts.get(q.id) ?? ''}
+                          disabled={!!a?.grade}
+                          onChange={(e) => setDrafts(new Map(drafts).set(q.id, e.target.value))}
+                        />
+                        {a?.grade && (
+                          <div className={`grade ${a.grade}`}>
+                            <strong>{gradeLabel[a.grade]}</strong>
+                            {a.grade_comment && <p className="pre">{a.grade_comment}</p>}
+                            {solution && (
+                              <details>
+                                <summary>פתרון</summary>
+                                <p className="pre">{solution}</p>
+                              </details>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                )
-              })}
-          <DoneBox
-            c={completions.get(t.id)}
-            onToggle={(done) => toggleDone(t.id, done)}
-            onNote={(note) => setCompletion(t.id, { note })}
-          />
-        </div>
-      ))}
+                    )
+                  })}
+                <DoneBox
+                  c={completions.get(t.id)}
+                  onToggle={(done) => toggleDone(t.id, done)}
+                  onNote={(note) => setCompletion(t.id, { note })}
+                />
+              </div>
+            )}
+          </div>
+        )
+      })}
 
       <div className="sticky-actions">
         {msg && <span>{msg}</span>}

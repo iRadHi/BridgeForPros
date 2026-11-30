@@ -61,7 +61,7 @@ export default function Submissions() {
   return (
     <section>
       <p>
-        <Link to="/">→ כל השיעורים</Link>
+        <Link to="/hw">→ כל השיעורים</Link>
       </p>
       <div className="page-head">
         <h2>{hw.title} · הגשות</h2>

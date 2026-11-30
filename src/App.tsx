@@ -11,6 +11,8 @@ import HomeworkEditor from './pages/HomeworkEditor'
 import GradePlayer from './pages/GradePlayer'
 import PlayerHomework from './pages/PlayerHomework'
 import Submissions from './pages/Submissions'
+import Dashboard from './pages/Dashboard'
+import Profile from './pages/Profile'
 
 const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
@@ -45,6 +47,9 @@ function Shell() {
         <div className={menuOpen ? 'drawer-backdrop open' : 'drawer-backdrop'} onClick={() => setMenuOpen(false)} />
         <nav className={menuOpen ? 'open' : ''} onClick={() => setMenuOpen(false)}>
           <NavLink to="/" end>
+            <span className="nav-suit">♣</span>לוח בקרה
+          </NavLink>
+          <NavLink to="/hw" end>
             <span className="nav-suit">♠</span>שיעורים
           </NavLink>
           {profile.role === 'admin' && (
@@ -52,6 +57,9 @@ function Shell() {
               <span className="nav-suit r">♥</span>משתמשים
             </NavLink>
           )}
+          <NavLink to="/profile">
+            <span className="nav-suit r">♦</span>פרופיל
+          </NavLink>
           <span className="user">
             {profile.full_name || profile.username} · {roleLabel[profile.role]}
             <button className="link" onClick={signOut}>
@@ -62,7 +70,9 @@ function Shell() {
       </header>
       <main>
         <Routes>
-          <Route path="/" element={staff ? <CoachHome /> : <PlayerHome />} />
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/hw" element={staff ? <CoachHome /> : <PlayerHome />} />
+          <Route path="/profile" element={<Profile />} />
           {staff && <Route path="/hw/new" element={<HomeworkEditor />} />}
           {staff && <Route path="/hw/:id/edit" element={<HomeworkEditor />} />}
           {staff && <Route path="/hw/:id/grade/:playerId" element={<GradePlayer />} />}

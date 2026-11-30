@@ -104,7 +104,7 @@ export default function HomeworkEditor() {
     if (!confirm('למחוק את שיעור הבית כולו, כולל התשובות של השחקנים?')) return
     run('מוחק…', async () => {
       await deleteHomework(id!)
-      navigate('/')
+      navigate('/hw')
     })
   }
 
@@ -226,7 +226,7 @@ export default function HomeworkEditor() {
   return (
     <section className="editor">
       <p>
-        <Link to="/">→ חזרה</Link>
+        <Link to="/hw">→ חזרה</Link>
       </p>
       <h2>{id ? 'עריכת שיעור בית' : 'שיעור בית חדש'}</h2>
 
