@@ -13,6 +13,7 @@ import PlayerHomework from './pages/PlayerHomework'
 import Submissions from './pages/Submissions'
 import Dashboard from './pages/Dashboard'
 import Profile from './pages/Profile'
+import AdminLogins from './pages/AdminLogins'
 
 const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
@@ -57,6 +58,11 @@ function Shell() {
               <span className="nav-suit r">♥</span>משתמשים
             </NavLink>
           )}
+          {profile.role === 'admin' && (
+            <NavLink to="/logins">
+              <span className="nav-suit">♣</span>התחברויות
+            </NavLink>
+          )}
           <NavLink to="/profile">
             <span className="nav-suit r">♦</span>פרופיל
           </NavLink>
@@ -79,6 +85,7 @@ function Shell() {
           {staff && <Route path="/hw/:id/submissions" element={<Submissions />} />}
           {!staff && <Route path="/hw/:id" element={<PlayerHomework />} />}
           {profile.role === 'admin' && <Route path="/users" element={<AdminUsers />} />}
+          {profile.role === 'admin' && <Route path="/logins" element={<AdminLogins />} />}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
