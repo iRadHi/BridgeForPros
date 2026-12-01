@@ -614,7 +614,10 @@ h4.sub {
 }
 .q-tile {
   position: relative;
-  height: 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 200px;
   padding: 6px;
   background: white;
   color: var(--ink);
@@ -1312,18 +1315,43 @@ a.button.secondary-light {
 }
 
 /* ---------- solutions ---------- */
-.q-solved {
+.q-face {
+  position: relative;
+  flex: 1 1 60%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.q-sol {
+  position: relative;
+  flex: 0 0 38%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-top: 2px solid var(--green);
+  background: #eef6f0;
+  border-radius: 0 0 6px 6px;
+}
+.q-sol.none {
+  border-top: 2px dashed var(--card-border);
+  background: transparent;
+}
+.q-sol .q-text {
+  font-size: 0.75em;
+  overflow: hidden;
+}
+.q-sol-tag {
   position: absolute;
-  bottom: 6px;
-  left: 6px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
+  bottom: 3px;
+  left: 3px;
+  font-size: 0.7em;
   background: var(--green);
   color: #fff;
-  font-size: 0.8em;
-  display: grid;
-  place-items: center;
+  padding: 0 6px;
+  border-radius: 6px;
 }
 .solutions-row {
   align-items: center;

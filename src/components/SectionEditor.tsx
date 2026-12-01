@@ -27,7 +27,7 @@ interface Props {
   onSaveTask: (t: Task, patch: Pick<Task, 'title' | 'instructions' | 'url'>) => void
   onDeleteTask: (t: Task) => void
   onAddImages: (t: Task, images: NewImage[]) => void
-  onImportWord: (t: Task, file: File) => void
+  onImportWord: (t: Task, files: File[]) => void
   onImportSolutions: (t: Task, file: File) => void
   onAddSolutionImage: (q: Question, file: File) => void
   onRemoveSolutionImage: (q: Question, path: string) => void
@@ -73,8 +73,8 @@ export default function SectionEditor(p: Props) {
     e.preventDefault()
     setDragOver(false)
     const files = [...e.dataTransfer.files]
-    const word = files.find((f) => f.name.toLowerCase().endsWith('.docx'))
-    if (word) p.onImportWord(p.task, word)
+    const word = files.filter((f) => f.name.toLowerCase().endsWith('.docx'))
+    if (word.length) p.onImportWord(p.task, word)
     else add(imagesFrom(files))
   }
 
@@ -147,7 +147,7 @@ export default function SectionEditor(p: Props) {
                     key={q.id}
                     q={q}
                     n={i + 1}
-                    solved={hasSolution(p.solutions.get(q.id))}
+                    solution={p.solutions.get(q.id)}
                     onOpen={() => setOpenId(q.id)}
                   />
                 ))}
@@ -189,7 +189,7 @@ export default function SectionEditor(p: Props) {
             onDrop={onDrop}
           >
             <p>
-              גרור לכאן תמונות של שאלות (או קובץ Word),
+              גרור לכאן תמונות של שאלות, או קובץ Word (אפשר יחד עם קובץ התשובות),
               <br />
               או לחץ כאן והדבק <span dir="ltr">Ctrl+V</span>. כל תמונה = שאלה חדשה.
             </p>
@@ -216,11 +216,12 @@ export default function SectionEditor(p: Props) {
                 <input
                   type="file"
                   accept=".docx"
+                  multiple
                   hidden
                   disabled={p.disabled}
                   onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) p.onImportWord(p.task, f)
+                    const files = [...(e.target.files ?? [])]
+                    if (files.length) p.onImportWord(p.task, files)
                     e.target.value = ''
                   }}
                 />
@@ -253,8 +254,9 @@ export default function SectionEditor(p: Props) {
   )
 }
 
-function QuestionTile({ q, n, solved, onOpen }: { q: Question; n: number; solved: boolean; onOpen: () => void }) {
+function QuestionTile({ q, n, solution, onOpen }: { q: Question; n: number; solution?: Solution; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: q.id })
+  const solved = hasSolution(solution)
   return (
     <button
       ref={setNodeRef}
@@ -266,17 +268,23 @@ function QuestionTile({ q, n, solved, onOpen }: { q: Question; n: number; solved
       {...listeners}
     >
       <span className="q-num">{n}</span>
-      {q.image_paths[0] ? (
-        <img src={imageUrl(q.image_paths[0])} alt="" draggable={false} />
-      ) : (
-        <span className="q-text">{q.prompt || 'ללא תמונה'}</span>
-      )}
-      {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
-      {solved && (
-        <span className="q-solved" title="יש פתרון">
-          ✓
-        </span>
-      )}
+      <span className="q-face">
+        {q.image_paths[0] ? (
+          <img src={imageUrl(q.image_paths[0])} alt="" draggable={false} />
+        ) : (
+          <span className="q-text">{q.prompt || 'ללא תמונה'}</span>
+        )}
+        {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
+      </span>
+      {/* Solution preview */}
+      <span className={solved ? 'q-sol' : 'q-sol none'}>
+        {solution?.image_paths[0] ? (
+          <img src={imageUrl(solution.image_paths[0])} alt="" draggable={false} />
+        ) : (
+          <span className="q-text">{solved ? solution!.solution : 'אין פתרון'}</span>
+        )}
+        {solved && <span className="q-sol-tag">פתרון</span>}
+      </span>
     </button>
   )
 }

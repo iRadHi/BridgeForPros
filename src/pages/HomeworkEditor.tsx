@@ -159,9 +159,34 @@ export default function HomeworkEditor() {
       await reload()
     })
 
-  const importWord = (t: Task, file: File) =>
-    run('מייבא מ-Word ומעלה תמונות…', async () => {
-      const extracted = await extractQuestions(await file.arrayBuffer())
+  /** An answers file is recognised by its name (e.g. "set1 answers.docx", "set1 תשובות.docx"). */
+  const isAnswersFile = (f: File) => /answer|solution|תשוב|פתרו/i.test(f.name)
+
+  /**
+   * Import Word files into a set: a questions file, an answers file, or both at once.
+   * Both at once: questions are added in file order and each gets the solution at the same place
+   * in the answers file. If the two files have a different number of items, ask first.
+   */
+  const importWord = (t: Task, files: File[]) => {
+    const answers = files.filter(isAnswersFile)
+    const qFiles = files.filter((f) => !isAnswersFile(f))
+    if (files.length > 2 || answers.length > 1 || qFiles.length > 1) {
+      alert('אפשר לייבא קובץ שאלות אחד וקובץ תשובות אחד. בשם קובץ התשובות צריכה להופיע המילה answers או תשובות.')
+      return
+    }
+    if (!qFiles.length) return importSolutions(t, answers[0])
+    return run('מייבא מ-Word ומעלה תמונות…', async () => {
+      const extracted = await extractQuestions(await qFiles[0].arrayBuffer())
+      const sols = answers.length ? await extractQuestions(await answers[0].arrayBuffer()) : null
+      if (
+        sols &&
+        sols.length !== extracted.length &&
+        !confirm(
+          `שימו לב: בקובץ השאלות יש ${extracted.length} שאלות, אבל בקובץ התשובות יש ${sols.length} פתרונות.\n` +
+            'ייתכן שהפתרונות לא יתאימו לשאלות. הפתרונות משויכים לפי הסדר בקובץ.\n\nלהמשיך בכל זאת?',
+        )
+      )
+        return
       const start = questions.filter((q) => q.task_id === t.id).length
       const rows = []
       for (const [i, q] of extracted.entries()) {
@@ -169,9 +194,26 @@ export default function HomeworkEditor() {
         for (const img of q.images) paths.push(await uploadImage(id!, new Blob([img.data.slice()]), img.name, img.mime))
         rows.push({ task_id: t.id, position: start + i, image_paths: paths })
       }
-      if (rows.length) check(await db().from('questions').insert(rows))
+      const created = rows.length
+        ? (check(await db().from('questions').insert(rows).select('id, position')) as {
+            id: string
+            position: number
+          }[])
+        : []
+      created.sort((a, b) => a.position - b.position)
+      if (sols) {
+        const count = Math.min(sols.length, created.length)
+        for (let i = 0; i < count; i++) {
+          const paths = []
+          for (const img of sols[i].images)
+            paths.push(await uploadImage(id!, new Blob([img.data.slice()]), img.name, img.mime))
+          check(await db().from('question_solutions').upsert({ question_id: created[i].id, image_paths: paths }))
+        }
+        alert(`יובאו ${created.length} שאלות ו-${count} פתרונות.`)
+      }
       await reload()
     })
+  }
 
   const reorder = (t: Task, ordered: Question[]) => {
     // Show the new order immediately, then persist positions.
@@ -196,35 +238,35 @@ export default function HomeworkEditor() {
   // ---------- solutions ----------
   /**
    * Word file of solutions laid out like the questions file: a number, then the solution image(s).
-   * Number n goes to question n of the set (by current order); unnumbered blocks go by order.
+   * Solutions go by their order in the file: the 1st solution to the 1st question of the set, and so on.
+   * If the file has a different number of solutions than the set has questions, ask before importing.
    */
   const importSolutions = (t: Task, file: File) =>
     run('מייבא פתרונות מ-Word…', async () => {
       const extracted = await extractQuestions(await file.arrayBuffer())
       const qs = questions.filter((q) => q.task_id === t.id).sort((a, b) => a.position - b.position)
-      let done = 0
-      const skipped: string[] = []
-      for (const [i, ex] of extracted.entries()) {
-        const n = /^\d+$/.test(ex.label) ? Number(ex.label) : i + 1
-        const q = qs[n - 1]
-        if (!q) {
-          skipped.push(ex.label || String(i + 1))
-          continue
-        }
+      if (
+        extracted.length !== qs.length &&
+        !confirm(
+          `שימו לב: בקובץ הפתרונות יש ${extracted.length} פתרונות, אבל ב-"${t.title}" יש ${qs.length} שאלות.\n` +
+            'ייתכן שהפתרונות לא יתאימו לשאלות. הפתרונות משויכים לפי הסדר בקובץ.\n\nלהמשיך בכל זאת?',
+        )
+      )
+        return
+      const count = Math.min(extracted.length, qs.length)
+      for (let i = 0; i < count; i++) {
         const paths = []
-        for (const img of ex.images)
+        for (const img of extracted[i].images)
           paths.push(await uploadImage(id!, new Blob([img.data.slice()]), img.name, img.mime))
-        const old = solutions.get(q.id)?.image_paths ?? []
-        check(await db().from('question_solutions').upsert({ question_id: q.id, image_paths: paths }))
+        const old = solutions.get(qs[i].id)?.image_paths ?? []
+        check(await db().from('question_solutions').upsert({ question_id: qs[i].id, image_paths: paths }))
         if (old.length) await db().storage.from(BUCKET).remove(old)
-        done++
       }
       await reload()
-      const missing = qs.length - done
       alert(
-        `יובאו פתרונות ל-${done} מתוך ${qs.length} שאלות.` +
-          (skipped.length ? `\nאין שאלה מתאימה לפתרונות: ${skipped.join(', ')}` : '') +
-          (missing > 0 ? `\nל-${missing} שאלות אין פתרון בקובץ.` : ''),
+        `יובאו פתרונות ל-${count} מתוך ${qs.length} שאלות.` +
+          (extracted.length > qs.length ? `\n${extracted.length - qs.length} פתרונות אחרונים בקובץ לא יובאו.` : '') +
+          (qs.length > extracted.length ? `\nל-${qs.length - extracted.length} שאלות אחרונות אין פתרון.` : ''),
       )
     })
 
