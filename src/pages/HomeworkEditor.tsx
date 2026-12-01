@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { BUCKET, check, db, deleteHomework, loadHomework, loadSolutions, type Homework, type Question, type Task } from '../lib/api'
+import {
+  BUCKET,
+  check,
+  db,
+  deleteHomework,
+  loadHomework,
+  loadSolutions,
+  type Homework,
+  type Question,
+  type Solution,
+  type Task,
+} from '../lib/api'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
@@ -22,7 +33,7 @@ export default function HomeworkEditor() {
   const [assigned, setAssigned] = useState<Set<string>>(new Set())
   const [tasks, setTasks] = useState<Task[]>([])
   const [questions, setQuestions] = useState<Question[]>([])
-  const [solutions, setSolutions] = useState<Map<string, string>>(new Map())
+  const [solutions, setSolutions] = useState<Map<string, Solution>>(new Map())
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -126,7 +137,8 @@ export default function HomeworkEditor() {
   const deleteTask = (t: Task) => {
     if (!confirm(`למחוק את הסעיף "${t.title}" וכל השאלות בו?`)) return
     run('מוחק…', async () => {
-      const paths = questions.filter((q) => q.task_id === t.id).flatMap((q) => q.image_paths)
+      const qs = questions.filter((q) => q.task_id === t.id)
+      const paths = [...qs.flatMap((q) => q.image_paths), ...qs.flatMap((q) => solutions.get(q.id)?.image_paths ?? [])]
       check(await db().from('tasks').delete().eq('id', t.id))
       if (paths.length) await db().storage.from(BUCKET).remove(paths)
       await reload()
@@ -181,11 +193,74 @@ export default function HomeworkEditor() {
       await reload()
     })
 
+  // ---------- solutions ----------
+  /**
+   * Word file of solutions laid out like the questions file: a number, then the solution image(s).
+   * Number n goes to question n of the set (by current order); unnumbered blocks go by order.
+   */
+  const importSolutions = (t: Task, file: File) =>
+    run('מייבא פתרונות מ-Word…', async () => {
+      const extracted = await extractQuestions(await file.arrayBuffer())
+      const qs = questions.filter((q) => q.task_id === t.id).sort((a, b) => a.position - b.position)
+      let done = 0
+      const skipped: string[] = []
+      for (const [i, ex] of extracted.entries()) {
+        const n = /^\d+$/.test(ex.label) ? Number(ex.label) : i + 1
+        const q = qs[n - 1]
+        if (!q) {
+          skipped.push(ex.label || String(i + 1))
+          continue
+        }
+        const paths = []
+        for (const img of ex.images)
+          paths.push(await uploadImage(id!, new Blob([img.data.slice()]), img.name, img.mime))
+        const old = solutions.get(q.id)?.image_paths ?? []
+        check(await db().from('question_solutions').upsert({ question_id: q.id, image_paths: paths }))
+        if (old.length) await db().storage.from(BUCKET).remove(old)
+        done++
+      }
+      await reload()
+      const missing = qs.length - done
+      alert(
+        `יובאו פתרונות ל-${done} מתוך ${qs.length} שאלות.` +
+          (skipped.length ? `\nאין שאלה מתאימה לפתרונות: ${skipped.join(', ')}` : '') +
+          (missing > 0 ? `\nל-${missing} שאלות אין פתרון בקובץ.` : ''),
+      )
+    })
+
+  const addSolutionImage = (q: Question, file: File) =>
+    run('מעלה תמונת פתרון…', async () => {
+      const path = await uploadImage(id!, file, file.name, file.type)
+      const cur = solutions.get(q.id)?.image_paths ?? []
+      check(
+        await db()
+          .from('question_solutions')
+          .upsert({ question_id: q.id, image_paths: [...cur, path] }),
+      )
+      await reload()
+    })
+
+  const removeSolutionImage = (q: Question, path: string) => {
+    if (!confirm('להסיר את תמונת הפתרון?')) return
+    run('מסיר…', async () => {
+      const cur = solutions.get(q.id)?.image_paths ?? []
+      check(
+        await db()
+          .from('question_solutions')
+          .update({ image_paths: cur.filter((p) => p !== path) })
+          .eq('question_id', q.id),
+      )
+      await db().storage.from(BUCKET).remove([path])
+      await reload()
+    })
+  }
+
   const deleteQuestion = (q: Question) => {
     if (!confirm('למחוק את השאלה?')) return
     run('מוחק…', async () => {
       check(await db().from('questions').delete().eq('id', q.id))
-      if (q.image_paths.length) await db().storage.from(BUCKET).remove(q.image_paths)
+      const paths = [...q.image_paths, ...(solutions.get(q.id)?.image_paths ?? [])]
+      if (paths.length) await db().storage.from(BUCKET).remove(paths)
       await reload()
     })
   }
@@ -302,6 +377,9 @@ export default function HomeworkEditor() {
               onDeleteTask={deleteTask}
               onAddImages={addImages}
               onImportWord={importWord}
+              onImportSolutions={importSolutions}
+              onAddSolutionImage={addSolutionImage}
+              onRemoveSolutionImage={removeSolutionImage}
               onReorder={reorder}
               onSaveQuestion={saveQuestion}
               onDeleteQuestion={deleteQuestion}

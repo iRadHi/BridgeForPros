@@ -14,10 +14,12 @@ import {
   type Grade,
   type Homework,
   type Question,
+  type Solution,
   type Submission,
   type Task,
 } from '../lib/api'
 import type { Profile } from '../lib/supabase'
+import SolutionView from '../components/SolutionView'
 
 export default function GradePlayer() {
   const { id, playerId } = useParams()
@@ -28,7 +30,7 @@ export default function GradePlayer() {
   const [questions, setQuestions] = useState<Question[]>([])
   const [answers, setAnswers] = useState<Map<string, Answer>>(new Map())
   const [completions, setCompletions] = useState<Map<string, Completion>>(new Map())
-  const [solutions, setSolutions] = useState<Map<string, string>>(new Map())
+  const [solutions, setSolutions] = useState<Map<string, Solution>>(new Map())
   const [submission, setSubmission] = useState<Submission | undefined>()
   const [feedback, setFeedback] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
@@ -112,6 +114,8 @@ export default function GradePlayer() {
               ? `✅ סימן ביצוע ${fmtDateTime(completions.get(t.id)!.done_at)}`
               : '⬜ לא סימן ביצוע'}
             {completions.get(t.id)?.note && ` – ${completions.get(t.id)!.note}`}
+            {completions.get(t.id)?.solutions_viewed_at &&
+              ` · 👁 צפה בפתרונות ${fmtDateTime(completions.get(t.id)!.solutions_viewed_at)}`}
           </p>
           {t.kind === 'question_set' &&
             questions
@@ -145,7 +149,7 @@ function GradeQuestion(p: {
   q: Question
   n: number
   answer: Answer | undefined
-  solution: string | undefined
+  solution: Solution | undefined
   onSave: (a: Answer, grade: Grade | null, comment: string) => void
 }) {
   const [comment, setComment] = useState(p.answer?.grade_comment ?? '')
@@ -160,7 +164,7 @@ function GradeQuestion(p: {
           <img key={path} src={imageUrl(path)} alt="" />
         ))}
         {p.q.prompt && <p className="pre">{p.q.prompt}</p>}
-        {p.solution && <p className="pre solution">{p.solution}</p>}
+        {p.solution && <SolutionView s={p.solution} />}
       </details>
       {!a || !a.answer ? (
         <p className="muted">לא נענתה</p>

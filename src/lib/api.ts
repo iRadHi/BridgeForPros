@@ -54,6 +54,7 @@ export interface Completion {
   done: boolean
   note: string
   done_at: string | null
+  solutions_viewed_at: string | null
 }
 
 export const gradeLabel: Record<Grade, string> = { correct: '✅ נכון', partial: '🟡 חלקי', wrong: '❌ לא נכון' }
@@ -88,13 +89,20 @@ export async function loadHomework(id: string) {
   return { hw, tasks, questions }
 }
 
-/** Solutions visible to the current user (players: only for graded questions – enforced by RLS). */
+export interface Solution {
+  solution: string
+  image_paths: string[]
+}
+
+export const hasSolution = (s: Solution | undefined) => !!s && (!!s.solution.trim() || s.image_paths.length > 0)
+
+/** Solutions visible to the current user (players: graded questions or revealed SETs – enforced by RLS). */
 export async function loadSolutions(questionIds: string[]) {
-  if (!questionIds.length) return new Map<string, string>()
+  if (!questionIds.length) return new Map<string, Solution>()
   const rows = check(
-    await db().from('question_solutions').select('question_id, solution').in('question_id', questionIds),
-  ) as { question_id: string; solution: string }[]
-  return new Map(rows.map((r) => [r.question_id, r.solution]))
+    await db().from('question_solutions').select('question_id, solution, image_paths').in('question_id', questionIds),
+  ) as ({ question_id: string } & Solution)[]
+  return new Map(rows.map((r) => [r.question_id, { solution: r.solution, image_paths: r.image_paths ?? [] }]))
 }
 
 export function statusOf(sub: Submission | undefined) {
@@ -106,8 +114,9 @@ export function statusOf(sub: Submission | undefined) {
 /** Delete a homework (cascades to tasks, questions, answers) and its images in storage. */
 export async function deleteHomework(id: string) {
   const { questions } = await loadHomework(id)
+  const solutions = await loadSolutions(questions.map((q) => q.id))
   check(await db().from('homeworks').delete().eq('id', id))
-  const paths = questions.flatMap((q) => q.image_paths)
+  const paths = [...questions.flatMap((q) => q.image_paths), ...[...solutions.values()].flatMap((s) => s.image_paths)]
   if (paths.length) await db().storage.from(BUCKET).remove(paths)
 }
 

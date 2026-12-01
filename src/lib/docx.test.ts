@@ -26,4 +26,38 @@ describe.skipIf(!existsSync(dir))('extractQuestions', () => {
     const s = await summary('Set3.docx')
     expect(s.map((q) => q[0])).toEqual(['', '', '5', '6', '7', '8'])
   })
+
+  it('answer files: numbered 1-8, extra solution images stay with their number', async () => {
+    const counts = async (name: string) => (await summary(name)).map((q) => [q[0], q[1].length])
+    expect(await counts('set1 answers.docx')).toEqual([
+      ['1', 1],
+      ['2', 1],
+      ['3', 1],
+      ['4', 1],
+      ['5', 1],
+      ['6', 2],
+      ['7', 1],
+      ['8', 2],
+    ])
+    expect(await counts('set2 answers.docx')).toEqual([
+      ['1', 1],
+      ['2', 1],
+      ['3', 2],
+      ['4', 1],
+      ['5', 1],
+      ['6', 1],
+      ['7', 1],
+      ['8', 1],
+    ])
+    expect(await counts('set35 answers.docx')).toEqual([
+      ['1', 2],
+      ['2', 1],
+      ['3', 1],
+      ['4', 1],
+      ['5', 1],
+      ['6', 2],
+      ['7', 2],
+      ['8', 2],
+    ])
+  })
 })

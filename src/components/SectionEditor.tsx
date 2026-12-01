@@ -10,7 +10,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { imageUrl, type Question, type Task } from '../lib/api'
+import { hasSolution, imageUrl, type Question, type Solution, type Task } from '../lib/api'
 import Modal from './Modal'
 
 export interface NewImage {
@@ -22,12 +22,15 @@ export interface NewImage {
 interface Props {
   task: Task
   questions: Question[]
-  solutions: Map<string, string>
+  solutions: Map<string, Solution>
   disabled: boolean
   onSaveTask: (t: Task, patch: Pick<Task, 'title' | 'instructions' | 'url'>) => void
   onDeleteTask: (t: Task) => void
   onAddImages: (t: Task, images: NewImage[]) => void
   onImportWord: (t: Task, file: File) => void
+  onImportSolutions: (t: Task, file: File) => void
+  onAddSolutionImage: (q: Question, file: File) => void
+  onRemoveSolutionImage: (q: Question, path: string) => void
   onReorder: (t: Task, ordered: Question[]) => void
   onSaveQuestion: (q: Question, solution: string) => void
   onDeleteQuestion: (q: Question) => void
@@ -140,11 +143,39 @@ export default function SectionEditor(p: Props) {
             <SortableContext items={p.questions.map((q) => q.id)} strategy={rectSortingStrategy}>
               <div className="q-grid">
                 {p.questions.map((q, i) => (
-                  <QuestionTile key={q.id} q={q} n={i + 1} onOpen={() => setOpenId(q.id)} />
+                  <QuestionTile
+                    key={q.id}
+                    q={q}
+                    n={i + 1}
+                    solved={hasSolution(p.solutions.get(q.id))}
+                    onOpen={() => setOpenId(q.id)}
+                  />
                 ))}
               </div>
             </SortableContext>
           </DndContext>
+
+          {p.questions.length > 0 && (
+            <div className="row solutions-row">
+              <span className="muted small">
+                פתרונות: {p.questions.filter((q) => hasSolution(p.solutions.get(q.id))).length}/{p.questions.length}
+              </span>
+              <label className="button secondary small">
+                ייבוא פתרונות מ-Word
+                <input
+                  type="file"
+                  accept=".docx"
+                  hidden
+                  disabled={p.disabled}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) p.onImportSolutions(p.task, f)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+          )}
 
           <div
             className={dragOver ? 'dropzone over' : 'dropzone'}
@@ -204,7 +235,7 @@ export default function SectionEditor(p: Props) {
           key={open.id + open.image_paths.join()}
           q={open}
           n={p.questions.indexOf(open) + 1}
-          solution={p.solutions.get(open.id) ?? ''}
+          solution={p.solutions.get(open.id)}
           disabled={p.disabled}
           onClose={() => setOpenId(null)}
           onSave={p.onSaveQuestion}
@@ -214,13 +245,15 @@ export default function SectionEditor(p: Props) {
           }}
           onAddImage={p.onAddImageToQuestion}
           onRemoveImage={p.onRemoveImage}
+          onAddSolutionImage={p.onAddSolutionImage}
+          onRemoveSolutionImage={p.onRemoveSolutionImage}
         />
       )}
     </div>
   )
 }
 
-function QuestionTile({ q, n, onOpen }: { q: Question; n: number; onOpen: () => void }) {
+function QuestionTile({ q, n, solved, onOpen }: { q: Question; n: number; solved: boolean; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: q.id })
   return (
     <button
@@ -239,6 +272,11 @@ function QuestionTile({ q, n, onOpen }: { q: Question; n: number; onOpen: () => 
         <span className="q-text">{q.prompt || 'ללא תמונה'}</span>
       )}
       {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
+      {solved && (
+        <span className="q-solved" title="יש פתרון">
+          ✓
+        </span>
+      )}
     </button>
   )
 }
@@ -246,63 +284,89 @@ function QuestionTile({ q, n, onOpen }: { q: Question; n: number; onOpen: () => 
 function QuestionSheet(p: {
   q: Question
   n: number
-  solution: string
+  solution: Solution | undefined
   disabled: boolean
   onClose: () => void
   onSave: (q: Question, solution: string) => void
   onDelete: (q: Question) => void
   onAddImage: (q: Question, file: File) => void
   onRemoveImage: (q: Question, path: string) => void
+  onAddSolutionImage: (q: Question, file: File) => void
+  onRemoveSolutionImage: (q: Question, path: string) => void
 }) {
   const [prompt, setPrompt] = useState(p.q.prompt)
-  const [solution, setSolution] = useState(p.solution)
+  const [solution, setSolution] = useState(p.solution?.solution ?? '')
 
   return (
     <Modal title={`שאלה ${p.n}`} onClose={p.onClose}>
-        {p.q.image_paths.map((path) => (
-          <div key={path} className="img-wrap">
-            <img src={imageUrl(path)} alt="" />
-            <button className="danger small" disabled={p.disabled} onClick={() => p.onRemoveImage(p.q, path)}>
-              הסר תמונה
-            </button>
-          </div>
-        ))}
-        <label className="button small secondary">
-          + הוסף תמונה לשאלה
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            disabled={p.disabled}
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) p.onAddImage(p.q, f)
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <label>
-          טקסט לשאלה (אופציונלי)
-          <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-        </label>
-        <label>
-          פתרון רשמי (השחקן יראה אותו רק אחרי הדירוג)
-          <textarea rows={4} value={solution} onChange={(e) => setSolution(e.target.value)} />
-        </label>
-        <div className="sheet-actions">
-          <button className="danger" disabled={p.disabled} onClick={() => p.onDelete(p.q)}>
-            מחק שאלה
-          </button>
-          <button
-            disabled={p.disabled}
-            onClick={() => {
-              p.onSave({ ...p.q, prompt }, solution)
-              p.onClose()
-            }}
-          >
-            שמור
+      {p.q.image_paths.map((path) => (
+        <div key={path} className="img-wrap">
+          <img src={imageUrl(path)} alt="" />
+          <button className="danger small" disabled={p.disabled} onClick={() => p.onRemoveImage(p.q, path)}>
+            הסר תמונה
           </button>
         </div>
+      ))}
+      <label className="button small secondary">
+        + הוסף תמונה לשאלה
+        <input
+          type="file"
+          accept="image/*"
+          hidden
+          disabled={p.disabled}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) p.onAddImage(p.q, f)
+            e.target.value = ''
+          }}
+        />
+      </label>
+      <label>
+        טקסט לשאלה (אופציונלי)
+        <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      </label>
+      <h4 className="sub">פתרון רשמי</h4>
+      <p className="muted small">השחקן יראה אותו אחרי שסימן את ה-SET כבוצע ובחר לראות פתרונות, או אחרי דירוג.</p>
+      {p.solution?.image_paths.map((path) => (
+        <div key={path} className="img-wrap">
+          <img src={imageUrl(path)} alt="פתרון" />
+          <button className="danger small" disabled={p.disabled} onClick={() => p.onRemoveSolutionImage(p.q, path)}>
+            הסר תמונת פתרון
+          </button>
+        </div>
+      ))}
+      <label className="button small secondary">
+        + הוסף תמונת פתרון
+        <input
+          type="file"
+          accept="image/*"
+          hidden
+          disabled={p.disabled}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) p.onAddSolutionImage(p.q, f)
+            e.target.value = ''
+          }}
+        />
+      </label>
+      <label>
+        טקסט פתרון (אופציונלי)
+        <textarea rows={4} value={solution} onChange={(e) => setSolution(e.target.value)} />
+      </label>
+      <div className="sheet-actions">
+        <button className="danger" disabled={p.disabled} onClick={() => p.onDelete(p.q)}>
+          מחק שאלה
+        </button>
+        <button
+          disabled={p.disabled}
+          onClick={() => {
+            p.onSave({ ...p.q, prompt }, solution)
+            p.onClose()
+          }}
+        >
+          שמור
+        </button>
+      </div>
     </Modal>
   )
 }
