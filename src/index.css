@@ -1482,3 +1482,18 @@ table.data tr.player-lessons td {
 .self-grade .grade-btn {
   flex: 0 1 auto;
 }
+
+.reminder-btn {
+  font-size: 0.85em;
+  padding: 4px 10px;
+  margin-inline-start: auto;
+  background: #fff;
+  color: var(--navy);
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.reminder-btn:hover {
+  background: #fbf6e8;
+}

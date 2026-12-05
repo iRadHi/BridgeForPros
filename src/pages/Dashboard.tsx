@@ -13,6 +13,7 @@ import {
   type Submission,
 } from '../lib/api'
 import Stars from '../components/Stars'
+import ReminderButton from '../components/ReminderButton'
 import type { Profile } from '../lib/supabase'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -146,6 +147,7 @@ function PlayerDashboard({ me }: { me: Profile }) {
                     {n}/{total} סעיפים בוצעו
                     {submitted(r) && ' · הוגש חלקית'}
                   </span>
+                  <ReminderButton id={r.id} title={r.title} due={r.due_date} />
                 </div>
                 {hwScore(r).graded > 0 && <Stars score={hwScore(r)} />}
               </Link>

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
 import { supabase, usernameToEmail } from '../lib/supabase'
 import { Snd, setSoundOn, soundOn } from '../lib/sound'
+import { disablePush, enablePush, needsHomeScreen, pushEnabled, pushSupported } from '../lib/push'
 
 const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
@@ -21,6 +22,26 @@ export default function Profile() {
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pwBusy, setPwBusy] = useState(false)
   const [sound, setSound] = useState(soundOn())
+  const [push, setPush] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushMsg, setPushMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    pushEnabled().then(setPush)
+  }, [])
+
+  const togglePush = async (on: boolean) => {
+    setPushBusy(true)
+    setPushMsg(null)
+    try {
+      if (on) await enablePush()
+      else await disablePush()
+      setPush(on)
+    } catch (e) {
+      setPushMsg((e as Error).message)
+    }
+    setPushBusy(false)
+  }
 
   useEffect(() => {
     supabase!
@@ -120,6 +141,28 @@ export default function Profile() {
           />
           צלילים בדירוג ובכוכבים (בטלפון הזה)
         </label>
+      </div>
+
+      <div className="card">
+        <h3>התראות</h3>
+        {!pushSupported() || needsHomeScreen() ? (
+          <p className="muted small">
+            {needsHomeScreen()
+              ? 'באייפון: הוסיפו את האתר למסך הבית (שיתוף ← "הוספה למסך הבית"), פתחו אותו משם ואשרו כאן התראות.'
+              : 'הדפדפן הזה לא תומך בהתראות.'}
+          </p>
+        ) : (
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={push}
+              disabled={pushBusy}
+              onChange={(e) => togglePush(e.target.checked)}
+            />
+            קבלת התראות (PUSH) במכשיר הזה
+          </label>
+        )}
+        {pushMsg && <p className="error">{pushMsg}</p>}
       </div>
 
       <form className="card" onSubmit={changePassword} autoComplete="off">

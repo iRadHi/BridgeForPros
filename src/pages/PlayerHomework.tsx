@@ -22,6 +22,7 @@ import {
 } from '../lib/api'
 import SolutionView from '../components/SolutionView'
 import Stars from '../components/Stars'
+import ReminderButton from '../components/ReminderButton'
 import { Snd } from '../lib/sound'
 
 export default function PlayerHomework() {
@@ -287,7 +288,8 @@ export default function PlayerHomework() {
       <h2>{hw.title}</h2>
       <p className="muted">
         {statusOf(submission)}
-        {hw.due_date && ` · להגשה עד ${hw.due_date}`}
+        {hw.due_date && ` · להגשה עד ${hw.due_date}`}{' '}
+        {!submission?.submitted_at && <ReminderButton id={hw.id} title={hw.title} due={hw.due_date} />}
       </p>
       {hwScore.graded > 0 && (
         <div className="card hw-score">

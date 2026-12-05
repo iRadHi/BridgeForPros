@@ -1,0 +1,12 @@
+{
+  "name": "Bridge For Pros",
+  "short_name": "Bridge For Pros",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "he",
+  "background_color": "#11172a",
+  "theme_color": "#11172a",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
