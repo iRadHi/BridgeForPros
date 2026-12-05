@@ -11,7 +11,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || 'Bridge For Pros', {
       body: data.body || '',
-      icon: './favicon.svg',
+      icon: './icon-192.png',
       dir: 'rtl',
       lang: 'he',
       data: { url: data.url || './' },
