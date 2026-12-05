@@ -30,6 +30,8 @@ export default function HomeworkEditor() {
 
   const [hw, setHw] = useState<Partial<Homework>>({ title: '', instructions: '', due_date: null, published: false })
   const [players, setPlayers] = useState<Profile[]>([])
+  const [coaches, setCoaches] = useState<Profile[]>([])
+  const isAdmin = profile!.role === 'admin'
   const [assigned, setAssigned] = useState<Set<string>>(new Set())
   const [tasks, setTasks] = useState<Task[]>([])
   const [questions, setQuestions] = useState<Question[]>([])
@@ -65,6 +67,13 @@ export default function HomeworkEditor() {
         // New homework: all of the coach's players are assigned by default.
         if (!id) setAssigned(new Set(list.map((p) => p.id)))
       })
+    if (isAdmin)
+      db()
+        .from('profiles')
+        .select('*')
+        .eq('role', 'coach')
+        .order('full_name')
+        .then(({ data }) => setCoaches((data ?? []) as Profile[]))
     reload().catch((e) => setError(e.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
@@ -82,6 +91,12 @@ export default function HomeworkEditor() {
   }
 
   // ---------- homework details ----------
+  const ownerId = hw.coach_id ?? profile!.id
+  // Admin filing under a coach: only that coach's players. Otherwise everyone this user can see (RLS).
+  const playersOf = (coachId: string) =>
+    isAdmin && coachId !== profile!.id ? players.filter((p) => p.coach_id === coachId) : players
+  const shownPlayers = playersOf(ownerId)
+
   const saveDetails = () =>
     run('שומר…', async () => {
       const fields = {
@@ -89,13 +104,15 @@ export default function HomeworkEditor() {
         instructions: hw.instructions,
         due_date: hw.due_date || null,
         published: hw.published,
+        // Admin may file the homework under a coach; a coach always owns their own.
+        ...(isAdmin ? { coach_id: ownerId } : {}),
       }
       let hwId = id
       if (!hwId) {
         const row = check(
           await db()
             .from('homeworks')
-            .insert({ ...fields, coach_id: profile!.id })
+            .insert({ coach_id: profile!.id, ...fields })
             .select('id')
             .single(),
         ) as { id: string }
@@ -104,11 +121,12 @@ export default function HomeworkEditor() {
         check(await db().from('homeworks').update(fields).eq('id', hwId))
       }
       check(await db().from('homework_players').delete().eq('homework_id', hwId))
-      if (assigned.size) {
+      const toAssign = shownPlayers.filter((p) => assigned.has(p.id))
+      if (toAssign.length) {
         check(
           await db()
             .from('homework_players')
-            .insert([...assigned].map((player_id) => ({ homework_id: hwId, player_id }))),
+            .insert(toAssign.map((p) => ({ homework_id: hwId, player_id: p.id }))),
         )
       }
       // Just published: notify the assigned players (once per homework; a failure doesn't undo the save).
@@ -348,6 +366,13 @@ export default function HomeworkEditor() {
     })
   }
 
+  const changeOwner = (coachId: string) => {
+    setHw({ ...hw, coach_id: coachId })
+    const list = playersOf(coachId)
+    // New homework: assign all of that coach's players; existing: keep only those that still fit.
+    setAssigned(new Set(list.filter((p) => !id || assigned.has(p.id)).map((p) => p.id)))
+  }
+
   const togglePlayer = (pid: string) => {
     const next = new Set(assigned)
     if (next.has(pid)) next.delete(pid)
@@ -387,11 +412,24 @@ export default function HomeworkEditor() {
             onChange={(e) => setHw({ ...hw, instructions: e.target.value })}
           />
         </label>
+        {isAdmin && (
+          <label>
+            מאמן
+            <select value={ownerId} onChange={(e) => changeOwner(e.target.value)}>
+              <option value={profile!.id}>אני (אדמין)</option>
+              {coaches.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.full_name || c.username}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <fieldset>
           <legend>שחקנים</legend>
-          {players.length === 0 && <span className="muted">אין שחקנים משויכים</span>}
+          {shownPlayers.length === 0 && <span className="muted">אין שחקנים משויכים</span>}
           <div className="chips">
-            {players.map((p) => (
+            {shownPlayers.map((p) => (
               <label key={p.id} className={assigned.has(p.id) ? 'chip on' : 'chip'}>
                 <input type="checkbox" checked={assigned.has(p.id)} onChange={() => togglePlayer(p.id)} />
                 {p.full_name || p.username}
