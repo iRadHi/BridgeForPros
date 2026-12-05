@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import {
@@ -46,6 +46,61 @@ export default function PlayerHomework() {
     setOpenTasks(next)
   }
 
+  // ---- Never lose typing: phones often unload a background tab and reload it on return. ----
+  // Every keystroke is backed up on the device, and answers autosave to the server shortly after
+  // typing stops and immediately when the tab is hidden.
+  const backupKey = (qid: string) => `bh-draft:${me}:${qid}`
+  const [autoState, setAutoState] = useState<'' | 'saving' | 'saved' | 'error'>('')
+  const autoTimer = useRef<number | undefined>(undefined)
+  const latest = useRef({ questions, answers, drafts, completions })
+  latest.current = { questions, answers, drafts, completions }
+
+  const autosave = async () => {
+    window.clearTimeout(autoTimer.current)
+    const { questions, answers, drafts, completions } = latest.current
+    const rows = questions
+      .filter((q) => !completions.get(q.task_id)?.solutions_viewed_at && !answers.get(q.id)?.grade && drafts.has(q.id))
+      .filter((q) => drafts.get(q.id) !== (answers.get(q.id)?.answer ?? ''))
+      .map((q) => ({ question_id: q.id, player_id: me, answer: drafts.get(q.id) ?? '' }))
+    if (!rows.length) return
+    setAutoState('saving')
+    const { data, error } = await db().from('answers').upsert(rows, { onConflict: 'question_id,player_id' }).select('*')
+    if (error) return setAutoState('error')
+    const saved = data as Answer[]
+    setAnswers((prev) => {
+      const next = new Map(prev)
+      for (const a of saved) next.set(a.question_id, a)
+      return next
+    })
+    // Drop the device backup only if nothing was typed since this save started.
+    for (const a of saved)
+      if (localStorage.getItem(backupKey(a.question_id)) === a.answer) localStorage.removeItem(backupKey(a.question_id))
+    setAutoState('saved')
+  }
+
+  const typeAnswer = (qid: string, value: string) => {
+    setDrafts((prev) => new Map(prev).set(qid, value))
+    localStorage.setItem(backupKey(qid), value)
+    setAutoState('')
+    setMsg(null)
+    window.clearTimeout(autoTimer.current)
+    autoTimer.current = window.setTimeout(autosave, 1500)
+  }
+
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === 'hidden') autosave()
+    }
+    document.addEventListener('visibilitychange', flush)
+    window.addEventListener('pagehide', autosave)
+    return () => {
+      document.removeEventListener('visibilitychange', flush)
+      window.removeEventListener('pagehide', autosave)
+      window.clearTimeout(autoTimer.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const reload = async () => {
     const data = await loadHomework(id!)
     setHw(data.hw)
@@ -56,12 +111,31 @@ export default function PlayerHomework() {
       ? (check(await db().from('answers').select('*').eq('player_id', me).in('question_id', qids)) as Answer[])
       : []
     setAnswers(new Map(ans.map((a) => [a.question_id, a])))
-    setDrafts(new Map(ans.map((a) => [a.question_id, a.answer])))
     const tids = data.tasks.map((t) => t.id)
     const comps = tids.length
       ? (check(await db().from('task_completions').select('*').eq('player_id', me).in('task_id', tids)) as Completion[])
       : []
     setCompletions(new Map(comps.map((c) => [c.task_id, c])))
+    // Restore typing that never reached the server (e.g. the phone reloaded the tab).
+    const nextDrafts = new Map(ans.map((a) => [a.question_id, a.answer]))
+    const lockedTasks = new Set(comps.filter((c) => c.solutions_viewed_at).map((c) => c.task_id))
+    let restored = false
+    for (const q of data.questions) {
+      const backup = localStorage.getItem(backupKey(q.id))
+      if (backup === null) continue
+      const server = ans.find((a) => a.question_id === q.id)
+      if (backup === (server?.answer ?? '') || server?.grade || lockedTasks.has(q.task_id)) {
+        localStorage.removeItem(backupKey(q.id))
+      } else {
+        nextDrafts.set(q.id, backup)
+        restored = true
+      }
+    }
+    setDrafts(nextDrafts)
+    if (restored) {
+      window.clearTimeout(autoTimer.current)
+      autoTimer.current = window.setTimeout(autosave, 500)
+    }
     setSolutions(await loadSolutions(qids))
     setWithSolutions(new Set(check(await db().rpc('tasks_with_solutions', { hw: id })) as string[]))
     const subs = check(
@@ -240,7 +314,7 @@ export default function PlayerHomework() {
                           placeholder="התשובה שלך…"
                           value={drafts.get(q.id) ?? ''}
                           disabled={!!a?.grade || isLocked}
-                          onChange={(e) => setDrafts(new Map(drafts).set(q.id, e.target.value))}
+                          onChange={(e) => typeAnswer(q.id, e.target.value)}
                         />
                         {a?.grade && (
                           <div className={`grade ${a.grade}`}>
@@ -281,7 +355,15 @@ export default function PlayerHomework() {
       })}
 
       <div className="sticky-actions">
-        {msg && <span>{msg}</span>}
+        {msg ? (
+          <span>{msg}</span>
+        ) : (
+          autoState && (
+            <span className="muted small">
+              {autoState === 'saving' ? 'שומר…' : autoState === 'saved' ? 'נשמר אוטומטית ✓' : 'לא נשמר – בדוק חיבור'}
+            </span>
+          )
+        )}
         <button className="secondary" disabled={busy} onClick={() => save(false)}>
           שמור טיוטה
         </button>
