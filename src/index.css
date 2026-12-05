@@ -1203,6 +1203,34 @@ a.button.secondary-light {
   align-items: center;
   gap: 10px;
 }
+.player-row {
+  cursor: pointer;
+}
+.expander {
+  display: inline-block;
+  width: 1.2em;
+  color: var(--navy);
+}
+table.data tbody tr.player-lessons:hover {
+  background: none;
+}
+table.data tr.player-lessons td {
+  padding-top: 0;
+}
+.player-lesson {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-inline-start: 1.2em;
+  border-bottom: 1px solid var(--card-border);
+  color: inherit;
+  text-decoration: none;
+}
+.player-lesson:hover {
+  background: #fbf6e8;
+}
 .progress-cell {
   display: flex;
   align-items: center;

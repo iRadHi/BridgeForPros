@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import {
@@ -195,20 +195,32 @@ function PlayerDashboard({ me }: { me: Profile }) {
 // ---------------------------------------------------------------- coach / admin
 
 type SRow = Homework & {
+  created_at: string
   homework_players: { player_id: string }[]
   submissions: Submission[]
+  tasks: { kind: string; questions: { id: string }[] }[]
 }
 
 function StaffDashboard({ me }: { me: Profile }) {
   const [rows, setRows] = useState<SRow[] | null>(null)
   const [players, setPlayers] = useState<Profile[]>([])
+  const [answers, setAnswers] = useState<Answer[]>([])
+  const [openPlayer, setOpenPlayer] = useState<string | null>(null)
   const [coachCount, setCoachCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const isAdmin = me.role === 'admin'
 
   useEffect(() => {
     ;(async () => {
-      const hws = check(await db().from('homeworks').select('*, homework_players(player_id), submissions(*)')) as SRow[]
+      const hws = check(
+        await db()
+          .from('homeworks')
+          .select('*, homework_players(player_id), submissions(*), tasks(kind, questions(id))'),
+      ) as SRow[]
+      // RLS: only answers of players this coach can see.
+      setAnswers(
+        check(await db().from('answers').select('question_id, player_id, grade, self_grade')) as Answer[],
+      )
       // RLS: a coach sees their own players, admin sees everyone.
       const people = check(await db().from('profiles').select('*').neq('role', 'admin').order('full_name')) as Profile[]
       setPlayers(people.filter((p) => p.role === 'player'))
@@ -223,7 +235,7 @@ function StaffDashboard({ me }: { me: Profile }) {
   const published = rows.filter((r) => r.published)
   const active = published
     .filter((r) => !r.due_date || daysLeft(r.due_date) >= -7)
-    .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
   const toCheck = published.flatMap((r) => r.submissions.filter((s) => s.submitted_at && !s.feedback_at))
   const drafts = rows.length - published.length
 
@@ -232,8 +244,14 @@ function StaffDashboard({ me }: { me: Profile }) {
     const sub = (r: SRow) => r.submissions.find((s) => s.player_id === p.id)
     const submitted = assigned.filter((r) => sub(r)?.submitted_at).length
     const late = assigned.filter((r) => !sub(r)?.submitted_at && r.due_date && daysLeft(r.due_date) < 0).length
-    return { p, assigned: assigned.length, submitted, late }
+    return { p, lessons: assigned, assigned: assigned.length, submitted, late }
   })
+  const newestFirst = (list: SRow[]) => [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const lessonScore = (r: SRow, playerId: string) =>
+    scoreOf(
+      r.tasks.filter((t) => t.kind === 'question_set').flatMap((t) => t.questions.map((q) => q.id)),
+      (qid) => answers.find((a) => a.question_id === qid && a.player_id === playerId),
+    )
 
   return (
     <section>
@@ -313,22 +331,47 @@ function StaffDashboard({ me }: { me: Profile }) {
               </tr>
             </thead>
             <tbody>
-              {playerStats.map(({ p, assigned, submitted, late }) => (
-                <tr key={p.id}>
-                  <td>
-                    <strong>{p.full_name || p.username}</strong>
-                  </td>
-                  <td>
-                    <div className="progress-cell">
-                      <Bar value={submitted} total={assigned} />
-                      <span className="count">
-                        {submitted}/{assigned}
-                      </span>
-                    </div>
-                  </td>
-                  <td>{late ? <span className="due late">{late}</span> : <span className="muted">—</span>}</td>
-                </tr>
-              ))}
+              {playerStats.map(({ p, lessons, assigned, submitted, late }) => {
+                const isOpen = openPlayer === p.id
+                return (
+                  <Fragment key={p.id}>
+                    <tr className="player-row" onClick={() => setOpenPlayer(isOpen ? null : p.id)}>
+                      <td>
+                        <span className="expander">{isOpen ? '▾' : '◂'}</span>
+                        <strong>{p.full_name || p.username}</strong>
+                      </td>
+                      <td>
+                        <div className="progress-cell">
+                          <Bar value={submitted} total={assigned} />
+                          <span className="count">
+                            {submitted}/{assigned}
+                          </span>
+                        </div>
+                      </td>
+                      <td>{late ? <span className="due late">{late}</span> : <span className="muted">—</span>}</td>
+                    </tr>
+                    {isOpen && (
+                      <tr className="player-lessons">
+                        <td colSpan={3}>
+                          {lessons.length === 0 ? (
+                            <span className="muted small">לא שויכו שיעורים</span>
+                          ) : (
+                            newestFirst(lessons).map((r) => {
+                              const score = lessonScore(r, p.id)
+                              return (
+                                <Link key={r.id} to={`/hw/${r.id}/grade/${p.id}`} className="player-lesson">
+                                  <span>{r.title}</span>
+                                  {score.total ? <Stars score={score} /> : <span className="muted small">—</span>}
+                                </Link>
+                              )
+                            })
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>

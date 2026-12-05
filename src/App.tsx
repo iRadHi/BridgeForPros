@@ -32,7 +32,7 @@ function Shell() {
       <header className="topbar">
         <span className="brand">
           <span className="g">♠</span>
-          <span className="r">♥</span> ברידג' · שיעורי בית <span className="r">♦</span>
+          <span className="r">♥</span> <span dir="ltr">Bridge For Pros</span> <span className="r">♦</span>
           <span className="g">♣</span>
         </span>
         <button

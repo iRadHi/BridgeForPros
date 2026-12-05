@@ -21,7 +21,7 @@ export default function Login() {
         ♠<span className="r">♥</span>
         <span className="r">♦</span>♣
       </div>
-      <h1>שיעורי בית – ברידג'</h1>
+      <h1 dir="ltr">Bridge For Pros</h1>
       <label>
         שם משתמש
         <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" dir="ltr" />
