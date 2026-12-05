@@ -36,11 +36,14 @@ export default function HomeworkEditor() {
   const [solutions, setSolutions] = useState<Map<string, Solution>>(new Map())
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [wasPublished, setWasPublished] = useState(false)
+  const [pushNote, setPushNote] = useState<string | null>(null)
 
   const reload = async () => {
     if (!id) return
     const data = await loadHomework(id)
     setHw(data.hw)
+    setWasPublished(data.hw.published)
     setTasks(data.tasks)
     setQuestions(data.questions)
     setSolutions(await loadSolutions(data.questions.map((q) => q.id)))
@@ -108,6 +111,18 @@ export default function HomeworkEditor() {
             .insert([...assigned].map((player_id) => ({ homework_id: hwId, player_id }))),
         )
       }
+      // Just published: notify the assigned players (once per homework; a failure doesn't undo the save).
+      if (hw.published && !wasPublished) {
+        const { data, error } = await db().functions.invoke('send-push', { body: { homework_id: hwId } })
+        setPushNote(
+          error
+            ? 'השיעור פורסם, אבל שליחת ההתראות נכשלה'
+            : data?.already
+              ? null
+              : `נשלחה התראה ל-${data?.sent ?? 0} מכשירים`,
+        )
+      }
+      setWasPublished(!!hw.published)
       if (!id) navigate(`/hw/${hwId}/edit`, { replace: true })
     })
 
@@ -402,6 +417,7 @@ export default function HomeworkEditor() {
             </button>
           )}
         </div>
+        {pushNote && <p className="muted small">🔔 {pushNote}</p>}
       </div>
 
       {id && (

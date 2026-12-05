@@ -1,0 +1,83 @@
+// Supabase Edge Function: push "homework published" to the homework's assigned players.
+// body: { homework_id }. Caller must be the homework's coach or an admin; the homework must be published.
+// Sends once per homework (homeworks.push_sent_at). Dead subscriptions (404/410) are removed.
+// Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (see .env.local), optional VAPID_SUBJECT.
+// Deploy:  npx supabase functions deploy send-push --project-ref <ref>
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import webpush from 'npm:web-push@3.6.7'
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+
+webpush.setVapidDetails(
+  Deno.env.get('VAPID_SUBJECT') ?? 'https://iradhi.github.io/BridgeForPros/',
+  Deno.env.get('VAPID_PUBLIC_KEY')!,
+  Deno.env.get('VAPID_PRIVATE_KEY')!,
+)
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
+  const { data: caller } = await admin.auth.getUser(token)
+  if (!caller.user) return json({ error: 'לא מחובר' }, 401)
+
+  const { homework_id } = await req.json()
+  const { data: hw } = await admin
+    .from('homeworks')
+    .select('id, coach_id, title, due_date, published, push_sent_at')
+    .eq('id', homework_id)
+    .single()
+  if (!hw) return json({ error: 'שיעור לא נמצא' }, 404)
+  if (hw.coach_id !== caller.user.id) {
+    const { data: me } = await admin.from('profiles').select('role').eq('id', caller.user.id).single()
+    if (me?.role !== 'admin') return json({ error: 'אין הרשאה' }, 403)
+  }
+  if (!hw.published) return json({ error: 'השיעור לא פורסם' }, 400)
+  if (hw.push_sent_at) return json({ sent: 0, already: true })
+
+  // Claim the send first, so two quick saves can't both send.
+  const { data: claimed } = await admin
+    .from('homeworks')
+    .update({ push_sent_at: new Date().toISOString() })
+    .eq('id', hw.id)
+    .is('push_sent_at', null)
+    .select('id')
+  if (!claimed?.length) return json({ sent: 0, already: true })
+
+  const { data: hp } = await admin.from('homework_players').select('player_id').eq('homework_id', hw.id)
+  const ids = (hp ?? []).map((r) => r.player_id)
+  const { data: subs } = ids.length
+    ? await admin.from('push_subscriptions').select('endpoint, p256dh, auth').in('user_id', ids)
+    : { data: [] }
+
+  const due = hw.due_date ? hw.due_date.split('-').reverse().join('/') : ''
+  const payload = JSON.stringify({
+    title: 'פורסמו שיעורי בית',
+    body: due ? `${hw.title} · להגשה עד ${due}` : hw.title,
+    url: `#/hw/${hw.id}`,
+  })
+
+  let sent = 0
+  await Promise.all(
+    (subs ?? []).map(async (s) => {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+          TTL: 60 * 60 * 24 * 3,
+        })
+        sent++
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode
+        if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
+        else console.error('push failed', code, (e as Error).message)
+      }
+    }),
+  )
+  return json({ sent, devices: subs?.length ?? 0 })
+})

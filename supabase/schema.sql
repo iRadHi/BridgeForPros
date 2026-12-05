@@ -597,3 +597,6 @@ end;
 $$;
 revoke execute on function public.change_my_password(text, text) from public, anon;
 grant execute on function public.change_my_password(text, text) to authenticated;
+
+-- When the "homework published" push went out (set by the send-push Edge Function). Sent once per homework.
+alter table public.homeworks add column if not exists push_sent_at timestamptz;
