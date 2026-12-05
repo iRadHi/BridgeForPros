@@ -1380,3 +1380,77 @@ a.button.secondary-light {
   margin-top: 12px;
   text-align: center;
 }
+
+/* ---------- stars (art from the Lenny game) ---------- */
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  --star: 20px;
+}
+.stars.big {
+  --star: 38px;
+  gap: 4px;
+}
+.stars-label {
+  margin-inline-end: 8px;
+  font-size: 0.9em;
+  color: var(--ink-muted);
+}
+.stars.big .stars-label {
+  font-weight: 600;
+  color: var(--ink);
+}
+.star {
+  position: relative;
+  width: var(--star);
+  height: var(--star);
+  display: inline-block;
+}
+.star img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* RTL: the first half of a star is its right side */
+.star img.fill.half {
+  clip-path: inset(0 0 0 50%);
+}
+.star.pop .fill {
+  animation: star-pop 0.5s ease-out both;
+  animation-delay: inherit;
+}
+@keyframes star-pop {
+  0% {
+    transform: scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.35) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+.stars-num {
+  margin-inline-start: 6px;
+  font-size: 0.8em;
+  color: var(--ink-muted);
+}
+.hw-score {
+  margin: 6px 0 12px;
+}
+.self-grade {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.self-grade .grade-btn {
+  flex: 0 1 auto;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
 import { supabase, usernameToEmail } from '../lib/supabase'
+import { Snd, setSoundOn, soundOn } from '../lib/sound'
 
 const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
@@ -19,6 +20,7 @@ export default function Profile() {
   const [confirmPw, setConfirmPw] = useState('')
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pwBusy, setPwBusy] = useState(false)
+  const [sound, setSound] = useState(soundOn())
 
   useEffect(() => {
     supabase!
@@ -103,6 +105,22 @@ export default function Profile() {
         {msg && <p className={msg.ok ? 'flash' : 'error'}>{msg.text}</p>}
         <button disabled={busy || !dirty}>{busy ? 'שומר…' : 'שמור פרטים'}</button>
       </form>
+
+      <div className="card">
+        <h3>צלילים</h3>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={sound}
+            onChange={(e) => {
+              setSoundOn(e.target.checked)
+              setSound(e.target.checked)
+              if (e.target.checked) Snd.correct()
+            }}
+          />
+          צלילים בדירוג ובכוכבים (בטלפון הזה)
+        </label>
+      </div>
 
       <form className="card" onSubmit={changePassword} autoComplete="off">
         <h3>החלפת סיסמה</h3>

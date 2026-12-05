@@ -10,6 +10,8 @@ import {
   loadSolutions,
   statusOf,
   type Answer,
+  type Grade,
+  scoreOf,
   type Completion,
   fmtDateTime,
   type Homework,
@@ -19,6 +21,8 @@ import {
   type Task,
 } from '../lib/api'
 import SolutionView from '../components/SolutionView'
+import Stars from '../components/Stars'
+import { Snd } from '../lib/sound'
 
 export default function PlayerHomework() {
   const { id } = useParams()
@@ -247,7 +251,33 @@ export default function PlayerHomework() {
     }
   }
 
+  // Self-grade (after the SET's solutions were opened). Saved immediately through a server function.
+  const selfGrade = async (q: Question, g: Grade) => {
+    Snd[g]()
+    const { error } = await db().rpc('set_self_grade', { p_question: q.id, p_grade: g })
+    if (error) return setMsg('שגיאה: ' + error.message)
+    setAnswers((prev) => {
+      const cur = prev.get(q.id) ?? {
+        id: '',
+        question_id: q.id,
+        player_id: me,
+        answer: '',
+        grade: null,
+        grade_comment: '',
+        graded_at: null,
+        self_grade: null,
+      }
+      return new Map(prev).set(q.id, { ...cur, self_grade: g })
+    })
+  }
+
   if (!hw) return <p>{msg ?? 'טוען…'}</p>
+
+  const setIds = new Set(tasks.filter((t) => t.kind === 'question_set').map((t) => t.id))
+  const hwScore = scoreOf(
+    questions.filter((q) => setIds.has(q.task_id)).map((q) => q.id),
+    (qid) => answers.get(qid),
+  )
 
   return (
     <section>
@@ -259,6 +289,11 @@ export default function PlayerHomework() {
         {statusOf(submission)}
         {hw.due_date && ` · להגשה עד ${hw.due_date}`}
       </p>
+      {hwScore.graded > 0 && (
+        <div className="card hw-score">
+          <Stars score={hwScore} label="ציון השיעור" big celebrate silent />
+        </div>
+      )}
       {hw.instructions && <p className="pre card">{hw.instructions}</p>}
 
       {submission?.feedback && (
@@ -274,6 +309,10 @@ export default function PlayerHomework() {
         const isOpen = openTasks.has(t.id)
         const done = completions.get(t.id)?.done
         const isLocked = locked(t.id)
+        const setScore = scoreOf(
+          qs.map((q) => q.id),
+          (qid) => answers.get(qid),
+        )
         return (
           <div key={t.id} className={isOpen ? 'card section-acc open' : 'card section-acc'}>
             <button type="button" className="acc-head" aria-expanded={isOpen} onClick={() => toggleOpen(t.id)}>
@@ -285,6 +324,7 @@ export default function PlayerHomework() {
                   {done ? ' · בוצע' : ''}
                   {isLocked ? ' · 👁 פתרונות' : ''}
                 </span>
+                {t.kind === 'question_set' && (isLocked || setScore.graded > 0) && <Stars score={setScore} celebrate />}
               </span>
               <span className="acc-chev" aria-hidden>
                 ‹
@@ -327,6 +367,30 @@ export default function PlayerHomework() {
                             <summary>פתרון</summary>
                             <SolutionView s={solution} />
                           </details>
+                        )}
+                        {isLocked && !a?.grade && (
+                          <div className="self-grade">
+                            {a?.self_grade ? (
+                              // Final once given: only the coach/admin can change the rating (by grading).
+                              <span className="small">
+                                הדירוג שלי: <strong>{gradeLabel[a.self_grade]}</strong>
+                              </span>
+                            ) : (
+                              <>
+                                <span className="muted small">איך הלך לך? (אי אפשר לשנות אחרי הבחירה)</span>
+                                {(Object.keys(gradeLabel) as Grade[]).map((g) => (
+                                  <button
+                                    key={g}
+                                    type="button"
+                                    className={`grade-btn ${g}`}
+                                    onClick={() => selfGrade(q, g)}
+                                  >
+                                    {gradeLabel[g]}
+                                  </button>
+                                ))}
+                              </>
+                            )}
+                          </div>
                         )}
                       </div>
                     )

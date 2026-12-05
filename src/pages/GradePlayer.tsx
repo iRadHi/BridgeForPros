@@ -10,6 +10,7 @@ import {
   loadSolutions,
   statusOf,
   type Answer,
+  scoreOf,
   type Completion,
   type Grade,
   type Homework,
@@ -20,6 +21,7 @@ import {
 } from '../lib/api'
 import type { Profile } from '../lib/supabase'
 import SolutionView from '../components/SolutionView'
+import Stars from '../components/Stars'
 
 export default function GradePlayer() {
   const { id, playerId } = useParams()
@@ -90,7 +92,12 @@ export default function GradePlayer() {
   if (!hw || !player) return <p>{msg ?? 'טוען…'}</p>
 
   const graded = [...answers.values()].filter((a) => a.grade)
-  const score = graded.reduce((s, a) => s + (a.grade === 'correct' ? 1 : a.grade === 'partial' ? 0.5 : 0), 0)
+  const setIds = new Set(tasks.filter((t) => t.kind === 'question_set').map((t) => t.id))
+  // Coach grade wins; the player's self-grade counts where the coach hasn't graded.
+  const hwScore = scoreOf(
+    questions.filter((q) => setIds.has(q.task_id)).map((q) => q.id),
+    (qid) => answers.get(qid),
+  )
 
   return (
     <section>
@@ -103,12 +110,27 @@ export default function GradePlayer() {
       <p className="muted">
         {statusOf(submission)}
         {submission?.submitted_at && ` · הוגש ${new Date(submission.submitted_at).toLocaleString('he-IL')}`}
-        {` · נבדקו ${graded.length}/${questions.length} · ציון ${score}/${graded.length || 0}`}
+        {` · נבדקו ע"י המאמן ${graded.length}/${questions.length}`}
       </p>
+      {hwScore.graded > 0 && (
+        <div className="card hw-score">
+          <Stars score={hwScore} label="ציון השיעור" big />
+        </div>
+      )}
 
       {tasks.map((t) => (
         <div key={t.id} className="card">
-          <h3>{t.title}</h3>
+          <div className="row spread">
+            <h3>{t.title}</h3>
+            {t.kind === 'question_set' && (
+              <Stars
+                score={scoreOf(
+                  questions.filter((q) => q.task_id === t.id).map((q) => q.id),
+                  (qid) => answers.get(qid),
+                )}
+              />
+            )}
+          </div>
           <p className="muted small">
             {completions.get(t.id)?.done
               ? `✅ סימן ביצוע ${fmtDateTime(completions.get(t.id)!.done_at)}`
@@ -167,10 +189,14 @@ function GradeQuestion(p: {
         {p.solution && <SolutionView s={p.solution} />}
       </details>
       {!a || !a.answer ? (
-        <p className="muted">לא נענתה</p>
+        <p className="muted">
+          לא נענתה
+          {a?.self_grade && ` · דירוג עצמי: ${gradeLabel[a.self_grade]}`}
+        </p>
       ) : (
         <>
           <p className="pre answer">{a.answer}</p>
+          {a.self_grade && <p className="muted small">דירוג עצמי של השחקן: {gradeLabel[a.self_grade]}</p>}
           <textarea rows={2} placeholder="הסבר לשחקן…" value={comment} onChange={(e) => setComment(e.target.value)} />
           <div className="row">
             {(Object.keys(gradeLabel) as Grade[]).map((g) => (

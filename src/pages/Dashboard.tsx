@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { check, db, fmtDate, statusOf, type Completion, type Homework, type Submission } from '../lib/api'
+import {
+  check,
+  db,
+  fmtDate,
+  scoreOf,
+  statusOf,
+  type Answer,
+  type Completion,
+  type Homework,
+  type Submission,
+} from '../lib/api'
+import Stars from '../components/Stars'
 import type { Profile } from '../lib/supabase'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -46,16 +57,31 @@ export default function Dashboard() {
 
 // ---------------------------------------------------------------- player
 
-type PRow = Homework & { submissions: Submission[]; tasks: { id: string }[] }
+type PRow = Homework & {
+  submissions: Submission[]
+  tasks: { id: string; kind: string; questions: { id: string }[] }[]
+}
 
 function PlayerDashboard({ me }: { me: Profile }) {
   const [rows, setRows] = useState<PRow[] | null>(null)
   const [done, setDone] = useState<Set<string>>(new Set())
+  const [answered, setAnswered] = useState<Set<string>>(new Set())
+  const [myAnswers, setMyAnswers] = useState<Map<string, Answer>>(new Map())
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     ;(async () => {
-      const hws = check(await db().from('homeworks').select('*, submissions(*), tasks(id)')) as PRow[]
+      const hws = check(
+        await db().from('homeworks').select('*, submissions(*), tasks(id, kind, questions(id))'),
+      ) as PRow[]
+      const ans = check(
+        await db().from('answers').select('question_id, answer, grade, self_grade').eq('player_id', me.id),
+      ) as {
+        question_id: string
+        answer: string
+      }[]
+      setAnswered(new Set(ans.filter((a) => a.answer.trim()).map((a) => a.question_id)))
+      setMyAnswers(new Map((ans as unknown as Answer[]).map((a) => [a.question_id, a])))
       const comps = check(
         await db().from('task_completions').select('task_id, done').eq('player_id', me.id).eq('done', true),
       ) as Pick<Completion, 'task_id' | 'done'>[]
@@ -67,10 +93,24 @@ function PlayerDashboard({ me }: { me: Profile }) {
   if (error) return <p className="error">{error}</p>
   if (!rows) return <p className="center">טוען…</p>
 
+  // A section counts as done when ticked "ביצעתי", or for a question set when every question is answered.
+  const sectionDone = (t: PRow['tasks'][number]) =>
+    done.has(t.id) ||
+    (t.kind === 'question_set' && t.questions.length > 0 && t.questions.every((q) => answered.has(q.id)))
+  const progress = (r: PRow) => r.tasks.filter(sectionDone).length
+  const finished = (r: PRow) => r.tasks.length > 0 && progress(r) === r.tasks.length
+  const submitted = (r: PRow) => !!r.submissions[0]?.submitted_at
+  const hwScore = (r: PRow) =>
+    scoreOf(
+      r.tasks.filter((t) => t.kind === 'question_set').flatMap((t) => t.questions.map((q) => q.id)),
+      (qid) => myAnswers.get(qid),
+    )
+
+  // Still to do until it's both submitted and fully done (pressing "הגש" half-way doesn't finish it).
   const open = rows
-    .filter((r) => !r.submissions[0]?.submitted_at)
+    .filter((r) => !r.submissions[0]?.feedback_at && (!submitted(r) || !finished(r)))
     .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
-  const waiting = rows.filter((r) => r.submissions[0]?.submitted_at && !r.submissions[0]?.feedback_at)
+  const waiting = rows.filter((r) => !r.submissions[0]?.feedback_at && submitted(r) && finished(r))
   const checked = rows
     .filter((r) => r.submissions[0]?.feedback_at)
     .sort((a, b) => b.submissions[0].feedback_at!.localeCompare(a.submissions[0].feedback_at!))
@@ -93,7 +133,7 @@ function PlayerDashboard({ me }: { me: Profile }) {
         <div className="dash-list">
           {open.map((r) => {
             const total = r.tasks.length
-            const n = r.tasks.filter((t) => done.has(t.id)).length
+            const n = progress(r)
             return (
               <Link key={r.id} to={`/hw/${r.id}`} className="dash-item">
                 <div className="row spread">
@@ -104,12 +144,30 @@ function PlayerDashboard({ me }: { me: Profile }) {
                   <Bar value={n} total={total} />
                   <span className="muted small">
                     {n}/{total} סעיפים בוצעו
+                    {submitted(r) && ' · הוגש חלקית'}
                   </span>
                 </div>
+                {hwScore(r).graded > 0 && <Stars score={hwScore(r)} />}
               </Link>
             )
           })}
         </div>
+      )}
+
+      {waiting.length > 0 && (
+        <>
+          <h3 className="dash-sub">♦ הוגשו – ממתינים לבדיקה</h3>
+          <div className="dash-list">
+            {waiting.map((r) => (
+              <Link key={r.id} to={`/hw/${r.id}`} className="dash-item">
+                <div className="row spread">
+                  <strong>{r.title}</strong>
+                  <Stars score={hwScore(r)} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </>
       )}
 
       {checked.length > 0 && (
@@ -124,6 +182,7 @@ function PlayerDashboard({ me }: { me: Profile }) {
                     נבדק {fmtDate(r.submissions[0].feedback_at)}
                   </span>
                 </div>
+                <Stars score={hwScore(r)} />
               </Link>
             ))}
           </div>

@@ -37,6 +37,7 @@ export interface Answer {
   answer: string
   grade: Grade | null
   grade_comment: string
+  self_grade: Grade | null
   graded_at: string | null
 }
 
@@ -55,6 +56,29 @@ export interface Completion {
   note: string
   done_at: string | null
   solutions_viewed_at: string | null
+}
+
+const gradePoints: Record<Grade, number> = { correct: 1, partial: 0.5, wrong: 0 }
+
+/** The grade that counts: the coach's if given, otherwise the player's self-grade. */
+export const effectiveGrade = (a: Answer | undefined) => a?.grade ?? a?.self_grade ?? null
+
+/**
+ * Score of a group of questions (a SET or a whole homework) for one player.
+ * stars: 0-5 in half steps, only meaningful when every question has a grade (complete).
+ */
+export function scoreOf(questionIds: string[], answerOf: (qid: string) => Answer | undefined) {
+  const grades = questionIds.map((id) => effectiveGrade(answerOf(id)))
+  const graded = grades.filter((g) => g !== null).length
+  const points = grades.reduce((s, g) => s + (g ? gradePoints[g] : 0), 0)
+  const total = questionIds.length
+  return {
+    total,
+    graded,
+    points,
+    complete: total > 0 && graded === total,
+    stars: total ? Math.round((points / total) * 10) / 2 : 0,
+  }
 }
 
 export const gradeLabel: Record<Grade, string> = { correct: '✅ נכון', partial: '🟡 חלקי', wrong: '❌ לא נכון' }
