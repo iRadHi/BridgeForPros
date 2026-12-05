@@ -9,6 +9,14 @@ export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager'
 export const needsHomeScreen = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches
 
+const PUSH_SERVICE_HELP = `הטלפון לא הצליח להירשם לשירות ההתראות. בדרך כלל זה חסימה בטלפון, לא באתר. נסו לפי הסדר:
+1. עדכנו בחנות Play את Chrome ואת Google Play Services, והפעילו מחדש את הטלפון.
+2. הגדרות ← אפליקציות ← Google Play Services: הפעלה אוטומטית (Autostart) פעילה, חיסכון בסוללה "ללא הגבלות", נתוני רקע מותרים.
+3. אותו הדבר עבור Chrome, וגם התראות מותרות.
+4. בלי VPN, חוסם פרסומות או DNS פרטי, ולא בלשונית גלישה בסתר.
+5. חזרו לפרופיל וסמנו שוב "קבלת התראות".
+אם זה עדיין לא עובד – ייתכן שבטלפון אין שירותי Google מלאים, ואז אפשר להשתמש בתזכורות ביומן.`
+
 const registration = () => navigator.serviceWorker.register('./sw.js')
 
 const toBytes = (b64url: string) => {
@@ -28,9 +36,13 @@ export async function enablePush() {
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('ההרשאה להתראות נדחתה')
   const reg = await registration()
   await navigator.serviceWorker.ready
-  const sub =
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(VAPID_PUBLIC_KEY) }))
+  let sub = await reg.pushManager.getSubscription()
+  try {
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(VAPID_PUBLIC_KEY) })
+  } catch (e) {
+    // "Registration failed - push service error": the browser can't reach the phone's push service.
+    throw new Error(`${PUSH_SERVICE_HELP}\n\n(${(e as Error).message})`)
+  }
   const j = sub.toJSON()
   const { error } = await supabase!.from('push_subscriptions').upsert(
     { endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth, user_agent: navigator.userAgent },

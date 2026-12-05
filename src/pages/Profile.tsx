@@ -133,7 +133,7 @@ export default function Profile() {
             קבלת התראות (PUSH) במכשיר הזה
           </label>
         )}
-        {pushMsg && <p className="error">{pushMsg}</p>}
+        {pushMsg && <p className="error push-error">{pushMsg}</p>}
       </div>
 
       <ChangePasswordForm onDone={reloadProfile} />

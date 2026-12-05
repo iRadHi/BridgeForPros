@@ -51,7 +51,7 @@ export default function PushPrompt() {
       ) : (
         <>
           <p>רוצים לקבל התראות על שיעורי בית חדשים ותזכורות להגשה?</p>
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error push-error">{error}</p>}
           <div className="row">
             <button onClick={allow} disabled={busy}>
               {busy ? 'רגע…' : 'כן, אשר התראות'}

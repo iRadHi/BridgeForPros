@@ -1497,3 +1497,8 @@ table.data tr.player-lessons td {
 .reminder-btn:hover {
   background: #fbf6e8;
 }
+.push-error {
+  white-space: pre-line;
+  text-align: start;
+  font-size: 0.9em;
+}
