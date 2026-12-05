@@ -20,11 +20,23 @@ export default function Profile() {
   const [sound, setSound] = useState(soundOn())
   const [push, setPush] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
-  const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [pushMsg, setPushMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     pushEnabled().then(setPush)
   }, [])
+
+  const testPush = async () => {
+    setPushBusy(true)
+    setPushMsg(null)
+    const { data, error } = await supabase!.functions.invoke('send-push', { body: { test: true } })
+    setPushBusy(false)
+    if (error) return setPushMsg({ ok: false, text: 'שליחת הבדיקה נכשלה: ' + error.message })
+    if (!data.devices)
+      return setPushMsg({ ok: false, text: 'המכשיר לא רשום בשרת. בטלו את הסימון של "קבלת התראות" וסמנו שוב.' })
+    if (!data.sent) return setPushMsg({ ok: false, text: 'השליחה נכשלה: ' + data.errors.join(', ') })
+    setPushMsg({ ok: true, text: 'נשלחה התראת בדיקה – היא אמורה להופיע בטלפון תוך כמה שניות.' })
+  }
 
   const togglePush = async (on: boolean) => {
     setPushBusy(true)
@@ -34,7 +46,7 @@ export default function Profile() {
       else await disablePush()
       setPush(on)
     } catch (e) {
-      setPushMsg((e as Error).message)
+      setPushMsg({ ok: false, text: (e as Error).message })
     }
     setPushBusy(false)
   }
@@ -133,7 +145,12 @@ export default function Profile() {
             קבלת התראות (PUSH) במכשיר הזה
           </label>
         )}
-        {pushMsg && <p className="error push-error">{pushMsg}</p>}
+        {push && (
+          <button type="button" className="secondary" onClick={testPush} disabled={pushBusy}>
+            🔔 שלח התראת בדיקה
+          </button>
+        )}
+        {pushMsg && <p className={pushMsg.ok ? 'flash' : 'error push-error'}>{pushMsg.text}</p>}
       </div>
 
       <ChangePasswordForm onDone={reloadProfile} />

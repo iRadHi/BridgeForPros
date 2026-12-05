@@ -1,5 +1,6 @@
 // Supabase Edge Function: push "homework published" to the homework's assigned players.
 // body: { homework_id }. Caller must be the homework's coach or an admin; the homework must be published.
+// body: { test: true } → a test notification to the caller's own devices only.
 // Sends once per homework (homeworks.push_sent_at). Dead subscriptions (404/410) are removed.
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (see .env.local), optional VAPID_SUBJECT.
 // Deploy:  npx supabase functions deploy send-push --project-ref <ref>
@@ -20,6 +21,30 @@ webpush.setVapidDetails(
   Deno.env.get('VAPID_PRIVATE_KEY')!,
 )
 
+type Sub = { endpoint: string; p256dh: string; auth: string }
+
+/** Send one payload to each subscription; drop the ones the push service says are gone. */
+async function sendAll(admin: ReturnType<typeof createClient>, subs: Sub[], payload: string) {
+  let sent = 0
+  const errors: string[] = []
+  await Promise.all(
+    subs.map(async (s) => {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+          TTL: 60 * 60 * 24 * 3,
+        })
+        sent++
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode
+        if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
+        else console.error('push failed', code, (e as Error).message)
+        errors.push(`${code ?? ''} ${(e as Error).message}`.trim())
+      }
+    }),
+  )
+  return { sent, devices: subs.length, errors }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
 
@@ -28,7 +53,17 @@ Deno.serve(async (req) => {
   const { data: caller } = await admin.auth.getUser(token)
   if (!caller.user) return json({ error: 'לא מחובר' }, 401)
 
-  const { homework_id } = await req.json()
+  const { homework_id, test } = await req.json()
+
+  if (test) {
+    const { data: subs } = await admin
+      .from('push_subscriptions')
+      .select('endpoint, p256dh, auth')
+      .eq('user_id', caller.user.id)
+    const payload = JSON.stringify({ title: 'התראת בדיקה', body: 'ההתראות עובדות 👍', url: '#/profile' })
+    return json(await sendAll(admin, subs ?? [], payload))
+  }
+
   const { data: hw } = await admin
     .from('homeworks')
     .select('id, coach_id, title, due_date, published, push_sent_at')
@@ -64,20 +99,5 @@ Deno.serve(async (req) => {
     url: `#/hw/${hw.id}`,
   })
 
-  let sent = 0
-  await Promise.all(
-    (subs ?? []).map(async (s) => {
-      try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-          TTL: 60 * 60 * 24 * 3,
-        })
-        sent++
-      } catch (e) {
-        const code = (e as { statusCode?: number }).statusCode
-        if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
-        else console.error('push failed', code, (e as Error).message)
-      }
-    }),
-  )
-  return json({ sent, devices: subs?.length ?? 0 })
+  return json(await sendAll(admin, subs ?? [], payload))
 })
