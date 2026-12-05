@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase, type Profile, type Role } from '../lib/supabase'
 import Modal from '../components/Modal'
+import { useAuth } from '../lib/auth'
 
 const roleLabel: Record<Role, string> = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
@@ -25,6 +26,7 @@ async function callUsers(body: object) {
 }
 
 export default function AdminUsers() {
+  const { impersonate } = useAuth()
   const [users, setUsers] = useState<Profile[]>([])
   const [emails, setEmails] = useState<Map<string, string>>(new Map())
   const [form, setForm] = useState<Form | null>(null)
@@ -153,6 +155,11 @@ export default function AdminUsers() {
                   <button className="link" onClick={() => open(u)}>
                     עדכון
                   </button>
+                  {u.role !== 'admin' && (
+                    <button className="link" onClick={() => impersonate(u.id).catch((e) => alert((e as Error).message))}>
+                      התחבר בתור
+                    </button>
+                  )}
                   {u.role !== 'admin' && (
                     <button className="link danger-link" onClick={() => remove(u)}>
                       מחיקה

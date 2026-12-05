@@ -41,6 +41,28 @@ Deno.serve(async (req) => {
     return error
   }
 
+  // Admin "log in as" a coach/player: mint a real session for them and hand back its tokens.
+  if (action === 'impersonate') {
+    if (me?.role !== 'admin') return json({ error: 'אין הרשאה' }, 403)
+    const { data: target } = await admin.from('profiles').select('role').eq('id', body.id).single()
+    if (!target) return json({ error: 'משתמש לא נמצא' }, 404)
+    if (target.role === 'admin') return json({ error: 'אי אפשר להתחבר בתור אדמין' }, 400)
+    const { data: u, error: uError } = await admin.auth.admin.getUserById(body.id)
+    if (uError || !u.user?.email) return json({ error: uError?.message ?? 'משתמש לא נמצא' }, 404)
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email: u.user.email })
+    if (linkError) return json({ error: linkError.message }, 400)
+    const started = new Date(Date.now() - 5000).toISOString()
+    const anon = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } })
+    const { data: s, error: otpError } = await anon.auth.verifyOtp({
+      token_hash: link.properties.hashed_token,
+      type: 'magiclink',
+    })
+    if (otpError || !s.session) return json({ error: otpError?.message ?? 'יצירת החיבור נכשלה' }, 400)
+    // This wasn't a real sign-in by the user – keep it out of the login history.
+    await admin.from('login_events').delete().eq('user_id', body.id).gte('created_at', started)
+    return json({ access_token: s.session.access_token, refresh_token: s.session.refresh_token })
+  }
+
   if (action === 'update' || action === 'delete') {
     if (me?.role !== 'admin') return json({ error: 'אין הרשאה' }, 403)
     if (!body.id) return json({ error: 'חסר מזהה משתמש' }, 400)

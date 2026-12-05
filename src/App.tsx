@@ -30,7 +30,7 @@ const passwordExpired = (changedAt: string | null) => {
 const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
 function Shell() {
-  const { loading, session, profile, signOut, reloadProfile } = useAuth()
+  const { loading, session, profile, signOut, reloadProfile, impersonator, stopImpersonating } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [installHelp, setInstallHelp] = useState(false)
 
@@ -38,7 +38,7 @@ function Shell() {
   if (!session) return <Login />
   if (!profile) return <div className="center">לא נמצא פרופיל למשתמש הזה.</div>
 
-  if (passwordExpired(profile.password_changed_at))
+  if (!impersonator && passwordExpired(profile.password_changed_at))
     return (
       <main>
         <section className="narrow">
@@ -60,6 +60,14 @@ function Shell() {
 
   return (
     <>
+      {impersonator && (
+        <div className="impersonate-bar">
+          מחובר/ת בתור <strong>{profile.full_name || profile.username}</strong> ({roleLabel[profile.role]})
+          <button className="link" onClick={stopImpersonating}>
+            חזרה ל{impersonator}
+          </button>
+        </div>
+      )}
       <header className="topbar">
         <span className="brand">
           <span className="g">♠</span>
@@ -116,7 +124,7 @@ function Shell() {
           </span>
         </nav>
       </header>
-      {profile.role === 'player' && <PushPrompt />}
+      {profile.role === 'player' && !impersonator && <PushPrompt />}
       {installHelp && (
         <Modal title="התקנת האפליקציה" onClose={() => setInstallHelp(false)}>
           {isIOS() ? (

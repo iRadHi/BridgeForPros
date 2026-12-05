@@ -1502,3 +1502,21 @@ table.data tr.player-lessons td {
   text-align: start;
   font-size: 0.9em;
 }
+
+/* ---------- admin "log in as" banner ---------- */
+.impersonate-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 12px;
+  background: var(--gold);
+  color: var(--navy);
+  font-size: 0.95em;
+}
+.impersonate-bar .link {
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
+}

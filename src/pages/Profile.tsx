@@ -9,7 +9,7 @@ const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
 /** Each user edits their own name, contact email and password. Username and role stay admin-only. */
 export default function Profile() {
-  const { profile, reloadProfile } = useAuth()
+  const { profile, reloadProfile, impersonator } = useAuth()
   const p = profile!
   const [fullName, setFullName] = useState(p.full_name)
   const [email, setEmail] = useState('')
@@ -126,34 +126,40 @@ export default function Profile() {
         </label>
       </div>
 
-      <div className="card">
-        <h3>התראות</h3>
-        {!pushSupported() || needsHomeScreen() ? (
-          <p className="muted small">
-            {needsHomeScreen()
-              ? 'באייפון: הוסיפו את האתר למסך הבית (שיתוף ← "הוספה למסך הבית"), פתחו אותו משם ואשרו כאן התראות.'
-              : 'הדפדפן הזה לא תומך בהתראות.'}
-          </p>
-        ) : (
-          <label className="inline">
-            <input
-              type="checkbox"
-              checked={push}
-              disabled={pushBusy}
-              onChange={(e) => togglePush(e.target.checked)}
-            />
-            קבלת התראות (PUSH) במכשיר הזה
-          </label>
-        )}
-        {push && (
-          <button type="button" className="secondary" onClick={testPush} disabled={pushBusy}>
-            🔔 שלח התראת בדיקה
-          </button>
-        )}
-        {pushMsg && <p className={pushMsg.ok ? 'flash' : 'error push-error'}>{pushMsg.text}</p>}
-      </div>
+      {impersonator ? (
+        <p className="muted small">במצב "התחבר בתור" אי אפשר לשנות התראות או סיסמה של המשתמש.</p>
+      ) : (
+        <>
+          <div className="card">
+            <h3>התראות</h3>
+            {!pushSupported() || needsHomeScreen() ? (
+              <p className="muted small">
+                {needsHomeScreen()
+                  ? 'באייפון: הוסיפו את האתר למסך הבית (שיתוף ← "הוספה למסך הבית"), פתחו אותו משם ואשרו כאן התראות.'
+                  : 'הדפדפן הזה לא תומך בהתראות.'}
+              </p>
+            ) : (
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  checked={push}
+                  disabled={pushBusy}
+                  onChange={(e) => togglePush(e.target.checked)}
+                />
+                קבלת התראות (PUSH) במכשיר הזה
+              </label>
+            )}
+            {push && (
+              <button type="button" className="secondary" onClick={testPush} disabled={pushBusy}>
+                🔔 שלח התראת בדיקה
+              </button>
+            )}
+            {pushMsg && <p className={pushMsg.ok ? 'flash' : 'error push-error'}>{pushMsg.text}</p>}
+          </div>
 
-      <ChangePasswordForm onDone={reloadProfile} />
+          <ChangePasswordForm onDone={reloadProfile} />
+        </>
+      )}
     </section>
   )
 }
