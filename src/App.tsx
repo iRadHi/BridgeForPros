@@ -14,16 +14,44 @@ import Submissions from './pages/Submissions'
 import Dashboard from './pages/Dashboard'
 import Profile from './pages/Profile'
 import AdminLogins from './pages/AdminLogins'
+import ChangePasswordForm from './components/ChangePasswordForm'
+import PushPrompt from './components/PushPrompt'
+
+/** A password lasts 6 months; null = initial / admin-set password, change now. */
+const passwordExpired = (changedAt: string | null) => {
+  if (!changedAt) return true
+  const limit = new Date(changedAt)
+  limit.setMonth(limit.getMonth() + 6)
+  return limit < new Date()
+}
 
 const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
 function Shell() {
-  const { loading, session, profile, signOut } = useAuth()
+  const { loading, session, profile, signOut, reloadProfile } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
 
   if (loading) return <div className="center">טוען…</div>
   if (!session) return <Login />
   if (!profile) return <div className="center">לא נמצא פרופיל למשתמש הזה.</div>
+
+  if (passwordExpired(profile.password_changed_at))
+    return (
+      <main>
+        <section className="narrow">
+          <h2>יש להחליף סיסמה</h2>
+          <p className="muted">
+            {profile.password_changed_at
+              ? 'עברו 6 חודשים מאז החלפת הסיסמה האחרונה. בחרו סיסמה חדשה כדי להמשיך.'
+              : 'זו הכניסה הראשונה עם סיסמה זמנית. בחרו סיסמה חדשה כדי להמשיך.'}
+          </p>
+          <ChangePasswordForm onDone={reloadProfile} />
+          <button className="link" onClick={signOut}>
+            יציאה
+          </button>
+        </section>
+      </main>
+    )
 
   const staff = profile.role !== 'player'
 
@@ -74,6 +102,7 @@ function Shell() {
           </span>
         </nav>
       </header>
+      {profile.role === 'player' && <PushPrompt />}
       <main>
         <Routes>
           <Route path="/" element={<Dashboard />} />

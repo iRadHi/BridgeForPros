@@ -21,4 +21,6 @@ export interface Profile {
   full_name: string
   role: Role
   coach_id: string | null
+  /** null = must change now (initial / admin-set password) */
+  password_changed_at: string | null
 }

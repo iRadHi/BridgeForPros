@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
-import { supabase, usernameToEmail } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
+import ChangePasswordForm from '../components/ChangePasswordForm'
 import { Snd, setSoundOn, soundOn } from '../lib/sound'
 import { disablePush, enablePush, needsHomeScreen, pushEnabled, pushSupported } from '../lib/push'
 
@@ -16,11 +17,6 @@ export default function Profile() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [confirmPw, setConfirmPw] = useState('')
-  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [pwBusy, setPwBusy] = useState(false)
   const [sound, setSound] = useState(soundOn())
   const [push, setPush] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
@@ -73,31 +69,6 @@ export default function Profile() {
       setMsg({ ok: true, text: 'הפרטים נשמרו' })
     }
     setBusy(false)
-  }
-
-  const changePassword = async (e: FormEvent) => {
-    e.preventDefault()
-    setPwMsg(null)
-    if (next !== confirmPw) return setPwMsg({ ok: false, text: 'הסיסמאות החדשות לא זהות' })
-    setPwBusy(true)
-    // Confirm the current password first, so an unattended open session can't change it.
-    const check = await supabase!.auth.signInWithPassword({
-      email: usernameToEmail(p.username),
-      password: current,
-    })
-    if (check.error) {
-      setPwMsg({ ok: false, text: 'הסיסמה הנוכחית שגויה' })
-    } else {
-      const { error } = await supabase!.auth.updateUser({ password: next })
-      if (error) setPwMsg({ ok: false, text: error.message })
-      else {
-        setCurrent('')
-        setNext('')
-        setConfirmPw('')
-        setPwMsg({ ok: true, text: 'הסיסמה עודכנה' })
-      }
-    }
-    setPwBusy(false)
   }
 
   return (
@@ -165,43 +136,7 @@ export default function Profile() {
         {pushMsg && <p className="error">{pushMsg}</p>}
       </div>
 
-      <form className="card" onSubmit={changePassword} autoComplete="off">
-        <h3>החלפת סיסמה</h3>
-        <label>
-          סיסמה נוכחית
-          <input
-            dir="ltr"
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-          />
-        </label>
-        <label>
-          סיסמה חדשה (לפחות 6 תווים)
-          <input
-            dir="ltr"
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-          />
-        </label>
-        <label>
-          הסיסמה החדשה שוב
-          <input
-            dir="ltr"
-            type="password"
-            autoComplete="new-password"
-            value={confirmPw}
-            onChange={(e) => setConfirmPw(e.target.value)}
-          />
-        </label>
-        {pwMsg && <p className={pwMsg.ok ? 'flash' : 'error'}>{pwMsg.text}</p>}
-        <button disabled={pwBusy || !current || next.length < 6 || !confirmPw}>
-          {pwBusy ? 'מעדכן…' : 'החלף סיסמה'}
-        </button>
-      </form>
+      <ChangePasswordForm onDone={reloadProfile} />
     </section>
   )
 }
