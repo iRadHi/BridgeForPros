@@ -16,6 +16,8 @@ import Profile from './pages/Profile'
 import AdminLogins from './pages/AdminLogins'
 import ChangePasswordForm from './components/ChangePasswordForm'
 import PushPrompt from './components/PushPrompt'
+import Modal from './components/Modal'
+import { isIOS, isInstalled, promptInstall } from './lib/install'
 
 /** A password lasts 6 months; null = initial / admin-set password, change now. */
 const passwordExpired = (changedAt: string | null) => {
@@ -30,6 +32,7 @@ const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 function Shell() {
   const { loading, session, profile, signOut, reloadProfile } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [installHelp, setInstallHelp] = useState(false)
 
   if (loading) return <div className="center">טוען…</div>
   if (!session) return <Login />
@@ -91,6 +94,17 @@ function Shell() {
               <span className="nav-suit">♣</span>התחברויות
             </NavLink>
           )}
+          {!isInstalled() && (
+            <a
+              href="#"
+              onClick={async (e) => {
+                e.preventDefault()
+                if (!(await promptInstall())) setInstallHelp(true)
+              }}
+            >
+              <span className="nav-suit">♠</span>התקנת האפליקציה
+            </a>
+          )}
           <NavLink to="/profile">
             <span className="nav-suit r">♦</span>פרופיל
           </NavLink>
@@ -103,6 +117,24 @@ function Shell() {
         </nav>
       </header>
       {profile.role === 'player' && <PushPrompt />}
+      {installHelp && (
+        <Modal title="התקנת האפליקציה" onClose={() => setInstallHelp(false)}>
+          {isIOS() ? (
+            <ol>
+              <li>פתחו את האתר ב-Safari.</li>
+              <li>לחצו על כפתור השיתוף (ריבוע עם חץ למעלה) בתחתית המסך.</li>
+              <li>גללו ובחרו "הוספה למסך הבית", ואז "הוסף".</li>
+            </ol>
+          ) : (
+            <ol>
+              <li>פתחו את האתר ב-Chrome.</li>
+              <li>לחצו על תפריט שלוש הנקודות (⋮) למעלה.</li>
+              <li>בחרו "התקנת אפליקציה" או "הוספה למסך הבית", ואז "התקן".</li>
+            </ol>
+          )}
+          <p className="muted small">אחרי ההתקנה יופיע אייקון Bridge For Pros במסך הבית, והאפליקציה תיפתח ממנו במסך מלא.</p>
+        </Modal>
+      )}
       <main>
         <Routes>
           <Route path="/" element={<Dashboard />} />
