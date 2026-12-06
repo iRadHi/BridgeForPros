@@ -16,6 +16,7 @@ import Profile from './pages/Profile'
 import AdminLogins from './pages/AdminLogins'
 import ChangePasswordForm from './components/ChangePasswordForm'
 import PushPrompt from './components/PushPrompt'
+import UpdateBanner from './components/UpdateBanner'
 import Modal from './components/Modal'
 import { isIOS, isInstalled, promptInstall } from './lib/install'
 
@@ -165,6 +166,7 @@ function Shell() {
 export default function App() {
   return (
     <HashRouter>
+      <UpdateBanner />
       {supabase ? (
         <AuthProvider>
           <Shell />

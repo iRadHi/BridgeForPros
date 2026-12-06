@@ -1520,3 +1520,21 @@ table.data tr.player-lessons td {
   font-weight: 700;
   text-decoration: underline;
 }
+
+/* ---------- "new version" bar ---------- */
+.update-banner {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 12px 20px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--gold);
+  color: var(--navy);
+  font: inherit;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
