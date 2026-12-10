@@ -9,6 +9,7 @@ type Row = {
   id: number
   created_at: string
   role: Role | null
+  kind: 'login' | 'visit'
   ip: string | null
   user_agent: string | null
   profiles: { full_name: string; username: string } | null
@@ -48,7 +49,7 @@ function parseUA(ua: string | null) {
   return { browser, device }
 }
 
-// Admin only (route + RLS): all sign-ins, newest first.
+// Admin only (route + RLS): sign-ins and app visits (max one per 30 min), newest first.
 export default function AdminLogins() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [more, setMore] = useState(false)
@@ -58,7 +59,7 @@ export default function AdminLogins() {
     const data = check(
       await db()
         .from('login_events')
-        .select('id, created_at, role, ip, user_agent, profiles(full_name, username)')
+        .select('id, created_at, role, kind, ip, user_agent, profiles(full_name, username)')
         .order('created_at', { ascending: false })
         .range(from, from + PAGE - 1),
     ) as unknown as Row[]
@@ -87,6 +88,7 @@ export default function AdminLogins() {
               <tr>
                 <th>מי</th>
                 <th>תפקיד</th>
+                <th>סוג</th>
                 <th>תאריך ושעה</th>
                 <th className="hide-sm">IP</th>
                 <th className="hide-sm">דפדפן</th>
@@ -108,6 +110,7 @@ export default function AdminLogins() {
                       </div>
                     </td>
                     <td>{r.role && <span className={`role role-${r.role}`}>{roleLabel[r.role]}</span>}</td>
+                    <td>{r.kind === 'visit' ? 'כניסה' : 'התחברות'}</td>
                     <td>{fmtDateTime(r.created_at)}</td>
                     <td className="hide-sm" dir="ltr">
                       {r.ip ?? '—'}

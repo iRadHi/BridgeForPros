@@ -59,6 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
   }, [userId])
 
+  // Log this app open in the admin's login history (the server keeps at most one row per 30 min).
+  // Not while an admin is "logged in as" someone – that isn't the user's own visit.
+  useEffect(() => {
+    if (!supabase || !userId || saved()) return
+    supabase.rpc('log_visit').then(() => {})
+  }, [userId])
+
   const signIn = async (username: string, password: string) => {
     const { error } = await supabase!.auth.signInWithPassword({ email: usernameToEmail(username), password })
     return error ? 'שם משתמש או סיסמה שגויים' : null
