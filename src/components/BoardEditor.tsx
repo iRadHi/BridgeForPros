@@ -1,0 +1,274 @@
+import { useState } from 'react'
+import {
+  SEATS,
+  SUITS,
+  boardProblems,
+  contractFromAuction,
+  parseAuction,
+  parseContract,
+  parseHolding,
+  parseLead,
+  seatName,
+  showAuction,
+  showContract,
+  showLead,
+  vulName,
+  type Board,
+  type Seat,
+  type Vul,
+} from '../lib/board'
+
+const showRaw = (h: string) => h.replace(/T/g, '10')
+
+/** Draft of the form: what the person typed, parsed on save. */
+interface Draft {
+  hands: Record<Seat, string[] | null>
+  dealer: Seat | ''
+  vul: Vul | ''
+  auction: string
+  contract: string
+  declarer: Seat | ''
+  lead: string
+  text: string
+}
+
+const toDraft = (b: Board): Draft => ({
+  hands: Object.fromEntries(SEATS.map((s) => [s, b.hands[s] ? b.hands[s]!.map(showRaw) : null])) as Draft['hands'],
+  dealer: b.dealer ?? '',
+  vul: b.vul ?? '',
+  auction: b.auction.map((c) => (c === '?' ? '?' : showAuction([c]))).join(' '),
+  contract: showContract(b.contract),
+  declarer: b.declarer ?? '',
+  lead: showLead(b.lead),
+  text: b.text,
+})
+
+/** Draft → board, or the errors that stop it. */
+function fromDraft(d: Draft): { board: Board | null; errors: string[] } {
+  const errors: string[] = []
+  const hands: Board['hands'] = {}
+  for (const seat of SEATS) {
+    const h = d.hands[seat]
+    if (!h) continue
+    const parsed = h.map(parseHolding)
+    parsed.forEach((x, i) => {
+      if (x === null) errors.push(`${seatName[seat]} ${SUITS[i]}: "${h[i]}" – קלפים לא תקינים`)
+    })
+    hands[seat] = parsed.map((x) => x ?? '')
+  }
+  const auction = parseAuction(d.auction)
+  if (auction.bad) errors.push(`הכרזה: לא הבנתי את "${auction.bad}"`)
+  const contract = parseContract(d.contract)
+  if (contract === null) errors.push(`חוזה: לא הבנתי את "${d.contract}" (למשל 4♠ או 3NT)`)
+  const lead = parseLead(d.lead)
+  if (lead === null) errors.push(`הובלה: לא הבנתי את "${d.lead}" (למשל ♥Q)`)
+  if (errors.length) return { board: null, errors }
+  return {
+    errors,
+    board: {
+      hands,
+      dealer: d.dealer || null,
+      vul: d.vul || null,
+      auction: auction.calls,
+      contract: contract!,
+      declarer: d.declarer || null,
+      lead: lead!,
+      text: d.text.trim(),
+      source: 'manual',
+    },
+  }
+}
+
+const red = (i: number) => i === 1 || i === 2
+
+function HandInput(p: { seat: Seat; hand: string[] | null; onChange: (h: string[] | null) => void }) {
+  return (
+    <div className={`hand-edit seat-${p.seat}`}>
+      <div className="hand-head">
+        <strong>{seatName[p.seat]}</strong>
+        {p.hand ? (
+          <button type="button" className="link small" onClick={() => p.onChange(null)}>
+            הסר יד
+          </button>
+        ) : (
+          <button type="button" className="link small" onClick={() => p.onChange(['', '', '', ''])}>
+            + הוסף יד
+          </button>
+        )}
+      </div>
+      {p.hand &&
+        SUITS.map((s, i) => (
+          <label key={s} className="suit-row">
+            <span className={red(i) ? 'suit red' : 'suit'}>{s}</span>
+            <input
+              dir="ltr"
+              value={p.hand![i]}
+              placeholder="—"
+              autoCapitalize="characters"
+              onChange={(e) => p.onChange(p.hand!.map((x, j) => (j === i ? e.target.value : x)))}
+              onBlur={() => {
+                const n = parseHolding(p.hand![i])
+                if (n !== null) p.onChange(p.hand!.map((x, j) => (j === i ? showRaw(n) : x)))
+              }}
+            />
+          </label>
+        ))}
+      {p.hand && (
+        <span className="muted small">{p.hand.map((h) => parseHolding(h) ?? '').join('').length} קלפים</span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The question as text: hands, auction, contract… Filled by OCR from the image (a draft),
+ * then checked and fixed by the coach. Saving marks it as checked.
+ */
+export default function BoardEditor(p: {
+  board: Board
+  /** false = a new, unsaved board (manual entry). */
+  saved: boolean
+  disabled: boolean
+  onSave: (b: Board) => void
+  /** Coach only: read the image again / delete the conversion. */
+  onReconvert?: () => void
+  onRemove?: () => void
+  /** Overrides the status line and the save button (the player's fix form). */
+  status?: string
+  saveLabel?: string
+}) {
+  const [d, setD] = useState<Draft>(() => toDraft(p.board))
+  const [errors, setErrors] = useState<string[]>([])
+  const set = (patch: Partial<Draft>) => setD({ ...d, ...patch })
+
+  const preview = fromDraft(d).board
+  const problems = preview ? boardProblems(preview) : []
+  if (p.board.auction.includes('?') && d.auction.includes('?')) problems.push('בהכרזה יש קריאות שלא זוהו (?) – תקנו אותן')
+
+  const save = () => {
+    const r = fromDraft(d)
+    setErrors(r.errors)
+    if (!r.board) return
+    // Contract/declarer from the auction when they were left empty.
+    if (r.board.dealer && r.board.auction.length && !r.board.contract) {
+      const c = contractFromAuction(r.board.dealer, r.board.auction)
+      if (c) Object.assign(r.board, c)
+    }
+    p.onSave(r.board)
+  }
+
+  return (
+    <div className="board-editor">
+      <p className={p.status || !p.saved || p.board.source !== 'manual' ? 'board-status ocr' : 'board-status ok'}>
+        {p.status ??
+          (!p.saved
+            ? 'הזנה ידנית – מלאו ושמרו'
+            : p.board.source === 'ocr'
+              ? '⚠ זוהה אוטומטית מהתמונה – בדקו מול התמונה, תקנו ושמרו'
+              : p.board.source === 'player'
+                ? '🛠 שחקן תיקן את הבורד – בדקו מול התמונה ושמרו'
+                : '✓ נבדק ונשמר')}
+      </p>
+
+      <div className="hands-grid">
+        {SEATS.map((s) => (
+          <HandInput key={s} seat={s} hand={d.hands[s]} onChange={(h) => set({ hands: { ...d.hands, [s]: h } })} />
+        ))}
+      </div>
+      <p className="muted small">
+        כתבו את הקלפים בכל סדרה, למשל <span dir="ltr">AKJ1095</span> (אפשר T במקום 10). ריק = חוסר בסדרה.
+      </p>
+
+      <div className="board-fields">
+        <label>
+          מחלק
+          <select value={d.dealer} onChange={(e) => set({ dealer: e.target.value as Seat | '' })}>
+            <option value="">לא ידוע</option>
+            {SEATS.map((s) => (
+              <option key={s} value={s}>
+                {seatName[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          פגיעוּת
+          <select value={d.vul} onChange={(e) => set({ vul: e.target.value as Vul | '' })}>
+            <option value="">לא ידוע</option>
+            {(Object.keys(vulName) as Vul[]).map((v) => (
+              <option key={v} value={v}>
+                {vulName[v]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label>
+        הכרזה (מהמחלק, לפי הסדר)
+        <input
+          dir="ltr"
+          value={d.auction}
+          placeholder="1♠ Pass 2♦ Pass 2♠ Pass 4♠ Pass Pass Pass"
+          onChange={(e) => set({ auction: e.target.value })}
+        />
+      </label>
+      <p className="muted small">
+        אפשר לכתוב <span dir="ltr">1S P 2D P X XX 3NT</span> או עם הסמלים. Pass = <span dir="ltr">P</span>, כפל ={' '}
+        <span dir="ltr">X</span>.
+      </p>
+      <div className="board-fields">
+        <label>
+          חוזה
+          <input dir="ltr" value={d.contract} placeholder="4♠" onChange={(e) => set({ contract: e.target.value })} />
+        </label>
+        <label>
+          כרוז
+          <select value={d.declarer} onChange={(e) => set({ declarer: e.target.value as Seat | '' })}>
+            <option value="">לא ידוע</option>
+            {SEATS.map((s) => (
+              <option key={s} value={s}>
+                {seatName[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          הובלה
+          <input dir="ltr" value={d.lead} placeholder="♥Q" onChange={(e) => set({ lead: e.target.value })} />
+        </label>
+      </div>
+      <label>
+        טקסט השאלה
+        <textarea dir="ltr" rows={4} value={d.text} onChange={(e) => set({ text: e.target.value })} />
+      </label>
+
+      {[...errors, ...problems].length > 0 && (
+        <ul className="board-problems">
+          {[...errors, ...problems].map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
+
+      <div className="row spread">
+        <button type="button" disabled={p.disabled} onClick={save}>
+          {p.saveLabel ?? '✓ שמור כנבדק'}
+        </button>
+        {(p.onReconvert || p.onRemove) && (
+          <span className="row">
+            {p.onReconvert && (
+              <button type="button" className="secondary small" disabled={p.disabled} onClick={p.onReconvert}>
+                זהה מחדש מהתמונה
+              </button>
+            )}
+            {p.onRemove && (
+              <button type="button" className="danger small" disabled={p.disabled} onClick={p.onRemove}>
+                מחק המרה
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}

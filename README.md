@@ -15,7 +15,7 @@
 ```
 npm install
 npm run dev      # http://localhost:5173
-npm test         # בדיקות שליפת תמונות מ-Word (דורש את תיקיית Practice ליד הפרויקט)
+npm test         # בדיקות: שליפת תמונות מ-Word (דורש את תיקיית Practice ליד הפרויקט), בורד ומשחק
 ```
 
 ## פריסה ל-GitHub Pages

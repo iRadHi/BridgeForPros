@@ -1,3 +1,4 @@
+import type { Board } from './board'
 import { supabase } from './supabase'
 
 export type Grade = 'correct' | 'partial' | 'wrong'
@@ -32,6 +33,8 @@ export interface Question {
   label: string
   prompt: string
   image_paths: string[]
+  /** The question as data (hands, auction…); null = not converted yet. */
+  board: Board | null
 }
 
 export interface Answer {
@@ -176,3 +179,35 @@ export function daysBetween(start: string, end: string) {
 
 /** Today on this device, as YYYY-MM-DD. */
 export const todayStr = () => new Date().toLocaleDateString('en-CA')
+
+/** A player's report about a question's board, with their fix (after = null: reported without fixing). */
+export interface BoardFix {
+  id: string
+  question_id: string
+  player_id: string
+  note: string
+  before: Board | null
+  after: Board | null
+  created_at: string
+  reviewed_at: string | null
+  profiles: { full_name: string; username: string } | null
+}
+
+export const playerName = (f: BoardFix) => f.profiles?.full_name || f.profiles?.username || 'שחקן'
+
+/** Board reports the coach hasn't checked yet, for these questions (all the coach can see when omitted). */
+export async function loadOpenBoardFixes(questionIds?: string[]) {
+  let q = db()
+    .from('board_fixes')
+    .select('*, profiles(full_name, username)')
+    .is('reviewed_at', null)
+    .order('created_at')
+  if (questionIds) {
+    if (!questionIds.length) return [] as BoardFix[]
+    q = q.in('question_id', questionIds)
+  }
+  const { data, error } = await q
+  // Before migration 022 the table doesn't exist: no reports.
+  if (error) console.warn('board_fixes:', error.message)
+  return (data ?? []) as BoardFix[]
+}

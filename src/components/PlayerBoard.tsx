@@ -1,0 +1,112 @@
+import { useState } from 'react'
+import { check, db, imageUrl, type Question } from '../lib/api'
+import type { Board } from '../lib/board'
+import BoardDiagram from './BoardDiagram'
+import BoardEditor from './BoardEditor'
+import PlayTable from './PlayTable'
+
+/**
+ * The question's board as text, under its image. A player who thinks it's wrong compares it with the
+ * image, then fixes it or just reports it. The coach sees who fixed what.
+ */
+export default function PlayerBoard({ q, onFixed }: { q: Question; onFixed: (b: Board) => void }) {
+  const [step, setStep] = useState<'view' | 'compare' | 'fix' | 'sent'>('view')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const board = q.board!
+
+  const send = async (fixed: Board | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      check(
+        await db().rpc('player_fix_board', {
+          p_question: q.id,
+          p_board: fixed,
+          p_note: note,
+        }),
+      )
+      if (fixed) onFixed({ ...fixed, source: 'player' })
+      setStep('sent')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="gold small play-btn" onClick={() => setPlaying(true)}>
+        ▶ שחק את הבורד
+      </button>
+      {playing && <PlayTable board={board} onClose={() => setPlaying(false)} />}
+      <details className="player-board">
+        <summary>
+          הבורד כטקסט
+          {board.source !== 'manual' && (
+            <span className="muted small"> · {board.source === 'player' ? 'תוקן על ידי שחקן' : 'זוהה אוטומטית'}</span>
+          )}
+        </summary>
+
+        <BoardDiagram board={board} />
+
+        {step === 'view' && (
+          <button type="button" className="secondary small" onClick={() => setStep('compare')}>
+            ⚠ יש בעיה בבורד
+          </button>
+        )}
+
+        {step === 'compare' && (
+          <div className="report-box">
+            <p>
+              <strong>השוו את הבורד לתמונה של השאלה.</strong> מה לא מתאים – קלף, יד, הכרזה?
+            </p>
+            {q.image_paths.map((p) => (
+              <img key={p} src={imageUrl(p)} alt="תמונת השאלה" />
+            ))}
+            <label>
+              מה הבעיה? (לא חובה)
+              <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <div className="row">
+              <button type="button" onClick={() => setStep('fix')}>
+                🛠 תקן את הבורד
+              </button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => send(null)}>
+                שלח דיווח בלי לתקן
+              </button>
+              <button type="button" className="link" onClick={() => setStep('view')}>
+                ביטול
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 'fix' && (
+          <div className="report-box">
+            {q.image_paths.map((p) => (
+              <img key={p} src={imageUrl(p)} alt="תמונת השאלה" />
+            ))}
+            <BoardEditor
+              board={board}
+              saved
+              disabled={busy}
+              status="תקנו לפי התמונה ושלחו. המאמן יראה את התיקון."
+              saveLabel="שלח תיקון"
+              onSave={send}
+            />
+            <button type="button" className="link" onClick={() => setStep('view')}>
+              ביטול
+            </button>
+          </div>
+        )}
+
+        {step === 'sent' && <p className="board-status ok">✓ תודה! המאמן יקבל הודעה.</p>}
+        {error && <p className="error">{error}</p>}
+      </details>
+    </>
+  )
+}

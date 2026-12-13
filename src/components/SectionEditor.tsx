@@ -10,7 +10,10 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { hasSolution, imageUrl, type Question, type Solution, type Task } from '../lib/api'
+import { fmtDateTime, hasSolution, imageUrl, playerName, type BoardFix, type Question, type Solution, type Task } from '../lib/api'
+import { emptyBoard, type Board } from '../lib/board'
+import BoardEditor from './BoardEditor'
+import PlayTable from './PlayTable'
 import Modal from './Modal'
 
 export interface NewImage {
@@ -36,6 +39,11 @@ interface Props {
   onDeleteQuestion: (q: Question) => void
   onAddImageToQuestion: (q: Question, file: File) => void
   onRemoveImage: (q: Question, path: string) => void
+  /** Read questions' images into text (hands, auction…). */
+  onConvert: (t: Task, qs: Question[]) => void
+  onSaveBoard: (q: Question, board: Board | null) => void
+  /** Players' board reports the coach hasn't checked yet. */
+  fixes: BoardFix[]
 }
 
 const imagesFrom = (files: FileList | File[]) =>
@@ -109,6 +117,16 @@ export default function SectionEditor(p: Props) {
 
   const open = p.questions.find((q) => q.id === openId)
 
+  // Convert the questions that have no text yet; if all have, offer to re-read the unchecked ones.
+  // Questions the coach already checked are never overwritten.
+  const convertSet = () => {
+    const missing = p.questions.filter((q) => !q.board && q.image_paths.length)
+    if (missing.length) return p.onConvert(p.task, missing)
+    const unchecked = p.questions.filter((q) => q.board?.source === 'ocr' && q.image_paths.length)
+    if (!unchecked.length) return alert('כל השאלות כבר הומרו ונבדקו.')
+    if (confirm(`לזהות מחדש מהתמונה את ${unchecked.length} השאלות שעוד לא נבדקו?`)) p.onConvert(p.task, unchecked)
+  }
+
   return (
     <div className="card section">
       <div className="row spread">
@@ -177,6 +195,7 @@ export default function SectionEditor(p: Props) {
                     q={q}
                     n={i + 1}
                     solution={p.solutions.get(q.id)}
+                    reported={p.fixes.some((f) => f.question_id === q.id)}
                     onOpen={() => setOpenId(q.id)}
                   />
                 ))}
@@ -188,7 +207,14 @@ export default function SectionEditor(p: Props) {
             <div className="row solutions-row">
               <span className="muted small">
                 פתרונות: {p.questions.filter((q) => hasSolution(p.solutions.get(q.id))).length}/{p.questions.length}
+                {' · '}
+                טקסט: {p.questions.filter((q) => q.board).length}/{p.questions.length}
+                {p.questions.some((q) => q.board?.source === 'ocr') &&
+                  ` (${p.questions.filter((q) => q.board?.source === 'ocr').length} לבדיקה)`}
               </span>
+              <button className="secondary small" disabled={p.disabled} onClick={convertSet}>
+                🔎 המר שאלות לטקסט
+              </button>
               <label className="button secondary small">
                 ייבוא פתרונות מ-Word
                 <input
@@ -266,6 +292,7 @@ export default function SectionEditor(p: Props) {
           q={open}
           n={p.questions.indexOf(open) + 1}
           solution={p.solutions.get(open.id)}
+          fixes={p.fixes.filter((f) => f.question_id === open.id)}
           disabled={p.disabled}
           onClose={() => setOpenId(null)}
           onSave={p.onSaveQuestion}
@@ -277,13 +304,27 @@ export default function SectionEditor(p: Props) {
           onRemoveImage={p.onRemoveImage}
           onAddSolutionImage={p.onAddSolutionImage}
           onRemoveSolutionImage={p.onRemoveSolutionImage}
+          onConvert={(q) => p.onConvert(p.task, [q])}
+          onSaveBoard={p.onSaveBoard}
         />
       )}
     </div>
   )
 }
 
-function QuestionTile({ q, n, solution, onOpen }: { q: Question; n: number; solution?: Solution; onOpen: () => void }) {
+function QuestionTile({
+  q,
+  n,
+  solution,
+  reported,
+  onOpen,
+}: {
+  q: Question
+  n: number
+  solution?: Solution
+  reported: boolean
+  onOpen: () => void
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: q.id })
   const solved = hasSolution(solution)
   return (
@@ -304,6 +345,15 @@ function QuestionTile({ q, n, solution, onOpen }: { q: Question; n: number; solu
           <span className="q-text">{q.prompt || 'ללא תמונה'}</span>
         )}
         {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
+        {reported ? (
+          <span className="q-board player">{q.board?.source === 'player' ? '🛠 שחקן תיקן' : '⚠ דיווח שחקן'}</span>
+        ) : (
+          q.board && (
+            <span className={q.board.source === 'ocr' ? 'q-board ocr' : 'q-board ok'}>
+              {q.board.source === 'ocr' ? '⚠ טקסט' : '✓ טקסט'}
+            </span>
+          )
+        )}
       </span>
       {/* Solution preview */}
       <span className={solved ? 'q-sol' : 'q-sol none'}>
@@ -322,6 +372,7 @@ function QuestionSheet(p: {
   q: Question
   n: number
   solution: Solution | undefined
+  fixes: BoardFix[]
   disabled: boolean
   onClose: () => void
   onSave: (q: Question, solution: string) => void
@@ -330,8 +381,12 @@ function QuestionSheet(p: {
   onRemoveImage: (q: Question, path: string) => void
   onAddSolutionImage: (q: Question, file: File) => void
   onRemoveSolutionImage: (q: Question, path: string) => void
+  onConvert: (q: Question) => void
+  onSaveBoard: (q: Question, board: Board | null) => void
 }) {
   const [prompt, setPrompt] = useState(p.q.prompt)
+  const [manual, setManual] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [solution, setSolution] = useState(p.solution?.solution ?? '')
 
   return (
@@ -362,6 +417,50 @@ function QuestionSheet(p: {
         טקסט לשאלה (אופציונלי)
         <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       </label>
+      <h4 className="sub">השאלה כטקסט (הכנה למשחק הבורד)</h4>
+      {p.q.board && (
+        <button type="button" className="gold small play-btn" onClick={() => setPlaying(true)}>
+          ▶ שחק את הבורד
+        </button>
+      )}
+      {playing && p.q.board && <PlayTable board={p.q.board} onClose={() => setPlaying(false)} />}
+      {p.fixes.length > 0 && (
+        <ul className="board-fixes">
+          {p.fixes.map((f) => (
+            <li key={f.id}>
+              {f.after ? '🛠' : '⚠'} <strong>{playerName(f)}</strong> {f.after ? 'תיקן/ה את הבורד' : 'דיווח/ה על בעיה בבורד'} ·{' '}
+              {fmtDateTime(f.created_at)}
+              {f.note && <div className="pre">„{f.note}”</div>}
+            </li>
+          ))}
+          <li className="muted small">בדקו מול התמונה ולחצו שמור – הדיווח יסומן כטופל.</li>
+        </ul>
+      )}
+      {p.q.board || manual ? (
+        <BoardEditor
+          key={JSON.stringify(p.q.board)}
+          board={p.q.board ?? emptyBoard()}
+          saved={!!p.q.board}
+          disabled={p.disabled}
+          onSave={(b) => p.onSaveBoard(p.q, b)}
+          onReconvert={() => {
+            if (!p.q.board || confirm('לזהות מחדש מהתמונה? התיקונים שנעשו בשאלה הזאת יוחלפו.')) p.onConvert(p.q)
+          }}
+          onRemove={() => {
+            if (!p.q.board) return setManual(false)
+            if (confirm('למחוק את ההמרה לטקסט של השאלה?')) p.onSaveBoard(p.q, null)
+          }}
+        />
+      ) : (
+        <div className="row">
+          <button type="button" disabled={p.disabled || !p.q.image_paths.length} onClick={() => p.onConvert(p.q)}>
+            🔎 המר מהתמונה
+          </button>
+          <button type="button" className="secondary" disabled={p.disabled} onClick={() => setManual(true)}>
+            הזנה ידנית
+          </button>
+        </div>
+      )}
       <h4 className="sub">פתרון רשמי</h4>
       <p className="muted small">השחקן יראה אותו אחרי שסימן את ה-SET כבוצע ובחר לראות פתרונות, או אחרי דירוג.</p>
       {p.solution?.image_paths.map((path) => (

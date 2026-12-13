@@ -24,6 +24,7 @@ import {
   type TaskDay,
 } from '../lib/api'
 import SolutionView from '../components/SolutionView'
+import PlayerBoard from '../components/PlayerBoard'
 import Stars from '../components/Stars'
 import ReminderButton from '../components/ReminderButton'
 import DayStrip from '../components/DayStrip'
@@ -418,6 +419,12 @@ export default function PlayerHomework() {
                           <img key={p} src={imageUrl(p)} alt="" />
                         ))}
                         {q.prompt && <p className="pre">{q.prompt}</p>}
+                        {q.board && (
+                          <PlayerBoard
+                            q={q}
+                            onFixed={(b) => setQuestions((qs) => qs.map((x) => (x.id === q.id ? { ...x, board: b } : x)))}
+                          />
+                        )}
                         <textarea
                           rows={3}
                           placeholder="התשובה שלך…"

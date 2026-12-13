@@ -6,13 +6,17 @@ import {
   check,
   db,
   deleteHomework,
+  imageUrl,
   loadHomework,
+  loadOpenBoardFixes,
+  type BoardFix,
   loadSolutions,
   type Homework,
   type Question,
   type Solution,
   type Task,
 } from '../lib/api'
+import type { Board } from '../lib/board'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
@@ -36,6 +40,7 @@ export default function HomeworkEditor() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [questions, setQuestions] = useState<Question[]>([])
   const [solutions, setSolutions] = useState<Map<string, Solution>>(new Map())
+  const [fixes, setFixes] = useState<BoardFix[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [wasPublished, setWasPublished] = useState(false)
@@ -49,6 +54,7 @@ export default function HomeworkEditor() {
     setTasks(data.tasks)
     setQuestions(data.questions)
     setSolutions(await loadSolutions(data.questions.map((q) => q.id)))
+    setFixes(await loadOpenBoardFixes(data.questions.map((q) => q.id)))
     const hp = check(await db().from('homework_players').select('player_id').eq('homework_id', id)) as {
       player_id: string
     }[]
@@ -268,6 +274,53 @@ export default function HomeworkEditor() {
       await reload()
     })
 
+  // ---------- questions as text ----------
+  /** Read the questions' images into text (OCR in the browser). Each is saved as a draft for the coach to check. */
+  const convertQuestions = (t: Task, qs: Question[]) =>
+    run('טוען זיהוי טקסט…', async () => {
+      const { createOcr } = await import('../lib/ocr')
+      const ocr = await createOcr()
+      const failed: number[] = []
+      try {
+        const all = questions.filter((q) => q.task_id === t.id).sort((a, b) => a.position - b.position)
+        for (const [i, q] of qs.entries()) {
+          setBusy(qs.length > 1 ? `ממיר שאלה ${i + 1} מתוך ${qs.length}…` : 'ממיר את השאלה לטקסט…')
+          try {
+            const images = await Promise.all(
+              q.image_paths.map(async (path) => {
+                const r = await fetch(imageUrl(path))
+                if (!r.ok) throw new Error(`image ${r.status}`)
+                return r.blob()
+              }),
+            )
+            const board = await ocr.read(images)
+            check(await db().from('questions').update({ board }).eq('id', q.id))
+          } catch {
+            failed.push(all.indexOf(q) + 1)
+          }
+        }
+      } finally {
+        await ocr.terminate()
+      }
+      await reload()
+      if (failed.length) alert(`לא הצלחתי להמיר את שאלות ${failed.join(', ')}. אפשר לנסות שוב או להזין ידנית.`)
+    })
+
+  const saveBoard = (q: Question, board: Board | null) =>
+    run('שומר…', async () => {
+      check(await db().from('questions').update({ board }).eq('id', q.id))
+      // The coach checked the board: players' reports on it are handled.
+      if (fixes.some((f) => f.question_id === q.id))
+        check(
+          await db()
+            .from('board_fixes')
+            .update({ reviewed_at: new Date().toISOString() })
+            .eq('question_id', q.id)
+            .is('reviewed_at', null),
+        )
+      await reload()
+    })
+
   // ---------- solutions ----------
   /**
    * Word file of solutions laid out like the questions file: a number, then the solution image(s).
@@ -468,6 +521,7 @@ export default function HomeworkEditor() {
               task={t}
               questions={questions.filter((q) => q.task_id === t.id).sort((a, b) => a.position - b.position)}
               solutions={solutions}
+              fixes={fixes}
               disabled={!!busy}
               onSaveTask={saveTask}
               onDeleteTask={deleteTask}
@@ -481,6 +535,8 @@ export default function HomeworkEditor() {
               onDeleteQuestion={deleteQuestion}
               onAddImageToQuestion={addImageToQuestion}
               onRemoveImage={removeImage}
+              onConvert={convertQuestions}
+              onSaveBoard={saveBoard}
             />
           ))}
           <div className="add-section">
