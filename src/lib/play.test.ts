@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyBoard, handSize, type Board } from './board'
-import { completeDeal, legalCards, replay, scoreResult, trickWinner, type Deal } from './play'
+import { completeDeal, legalCards, replay, scoreResult, seatsOfPlay, startOf, trickWinner, type Deal } from './play'
 
 const board = (hands: Board['hands']): Board => ({ ...emptyBoard(), hands })
 
@@ -22,10 +22,56 @@ describe('completeDeal', () => {
   })
 })
 
+describe('completeDeal with the solution', () => {
+  const N = ['AKQJ', 'AKQ', 'AKQ', 'AKQ']
+  const S = ['T987', 'JT9', 'JT9', 'JT9']
+  const E = ['6543', '876', '876', '876']
+  const W = ['2', '5432', '5432', '5432']
+  it('takes the hidden hands from the solution when it agrees with the question', () => {
+    const d = completeDeal(board({ N, S }), { N, S, E, W })!
+    expect(d.fromSolution).toEqual(['E', 'W'])
+    expect(d.hands.E).toEqual(E)
+  })
+  it('three hands known: the fourth is what is left', () => {
+    const d = completeDeal(board({ N, S }), { E })!
+    expect(d.hands.W).toEqual(W)
+  })
+  it('places hidden hands shown without a compass by their place in the diagram', () => {
+    // Question shows N and W; the solution's diagram has E (upper) and S (lower), read as N and W.
+    const d = completeDeal(board({ N, W }), { N: E, W: S })!
+    expect(d.byPlace).toBe(true)
+    expect(d.hands.E).toEqual(E)
+    expect(d.hands.S).toEqual(S)
+  })
+  it('ignores a solution that disagrees with the question', () => {
+    const d = completeDeal(board({ N, S }), { N: S, S: N, E, W })!
+    expect(d.fromSolution).toEqual([])
+    expect(d.random).toEqual(['E', 'W'])
+  })
+  it('random fill keeps cards a hidden seat already played', () => {
+    // 3NT by South: West leads ♥5, North ♥A, East ♥8, South ♥9; North leads ♠A, East ♠3.
+    const b = {
+      ...board({ N, S }),
+      contract: '3N',
+      declarer: 'S' as const,
+      played: ['H5', 'HA', 'H8', 'H9', 'SA', 'S3'],
+    }
+    expect(seatsOfPlay('3N', 'S', b.played)).toEqual(['W', 'N', 'E', 'S', 'N', 'E'])
+    for (let i = 0; i < 20; i++) {
+      const d = completeDeal(b)!
+      expect(d.hands.W[1]).toContain('5')
+      expect(d.hands.E[1]).toContain('8')
+      expect(d.hands.E[0]).toContain('3')
+      expect(startOf(b, d, '3N', 'S')).toEqual(b.played)
+    }
+  })
+})
+
 describe('play', () => {
   // Each seat holds one full suit: N spades, E hearts, S diamonds, W clubs.
   const deal: Deal = {
     random: [],
+    fromSolution: [],
     hands: {
       N: ['AKQJT98765432', '', '', ''],
       E: ['', 'AKQJT98765432', '', ''],
@@ -59,6 +105,7 @@ describe('play', () => {
   it('must follow suit when able', () => {
     const d: Deal = {
       random: [],
+      fromSolution: [],
       hands: {
         ...deal.hands,
         N: ['AKQJT9876543', '', '', '2'],
@@ -85,5 +132,24 @@ describe('scoreResult', () => {
     ['3NXX', 'all', 8, -1, -400],
   ] as const)('%s vul %s, %i tricks', (c, vul, tricks, diff, score) => {
     expect(scoreResult(c, 'S', vul, tricks)).toEqual({ diff, score })
+  })
+})
+
+describe('startOf', () => {
+  const deal: Deal = {
+    random: [],
+    fromSolution: [],
+    hands: {
+      N: ['AKQJT98765432', '', '', ''],
+      E: ['', 'AKQJT98765432', '', ''],
+      S: ['', '', 'AKQJT98765432', ''],
+      W: ['', '', '', 'AKQJT98765432'],
+    },
+  }
+  const b = { ...emptyBoard(), contract: '4S', declarer: 'S' as const }
+  it('starts after the lead, or after the played cards, cut at the first card that cannot be played', () => {
+    expect(startOf({ ...b, lead: 'CA' }, deal, '4S', 'S')).toEqual(['CA'])
+    expect(startOf({ ...b, lead: 'HA' }, deal, '4S', 'S')).toEqual([])
+    expect(startOf({ ...b, lead: 'CA', played: ['CK', 'S2', 'H2', 'HA'] }, deal, '4S', 'S')).toEqual(['CK', 'S2', 'H2'])
   })
 })

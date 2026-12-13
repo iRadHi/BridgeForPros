@@ -20,6 +20,11 @@ export interface Board {
   /** Opening lead, e.g. 'HQ'; '' = none given. */
   lead: string
   text: string
+  /**
+   * Cards already played in the question, in order from the opening lead ('SK', 'SA', …).
+   * The coach sets it on the play table; play starts from there. Missing = start at the lead.
+   */
+  played?: string[]
   /** 'ocr' = read from the image, 'player' = fixed by a player; both not yet checked by the coach. */
   source: 'ocr' | 'manual' | 'player'
 }

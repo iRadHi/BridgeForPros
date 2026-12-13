@@ -4,7 +4,6 @@ import { useAuth } from '../lib/auth'
 import {
   check,
   db,
-  effectiveGrade,
   gradeLabel,
   imageUrl,
   loadChallengeWindow,
@@ -376,8 +375,6 @@ export default function PlayerHomework() {
         )
         // Per-question SET: show questions up to the first one not yet rated; the next appears after rating.
         const perQuestion = t.kind === 'question_set' && t.reveal_per_question && withSolutions.has(t.id) && !isLocked
-        const firstOpen = perQuestion ? qs.findIndex((q) => !effectiveGrade(answers.get(q.id))) : -1
-        const shownQs = firstOpen === -1 ? qs : qs.slice(0, firstOpen + 1)
         return (
           <div key={t.id} className={isOpen ? 'card section-acc open' : 'card section-acc'}>
             <button type="button" className="acc-head" aria-expanded={isOpen} onClick={() => toggleOpen(t.id)}>
@@ -408,7 +405,7 @@ export default function PlayerHomework() {
                   </a>
                 )}
                 {t.kind === 'question_set' &&
-                  shownQs.map((q, i) => {
+                  qs.map((q, i) => {
                     const a = answers.get(q.id)
                     const solution = solutions.get(q.id)
                     const seen = qLocked(q)
@@ -422,6 +419,7 @@ export default function PlayerHomework() {
                         {q.board && (
                           <PlayerBoard
                             q={q}
+                            solution={solution?.board?.hands}
                             onFixed={(b) => setQuestions((qs) => qs.map((x) => (x.id === q.id ? { ...x, board: b } : x)))}
                           />
                         )}
@@ -440,9 +438,17 @@ export default function PlayerHomework() {
                         )}
                         {perQuestion && !seen && !a?.grade && (
                           <div className="reveal-box">
-                            <button className="gold" disabled={busy} onClick={() => revealQuestion(q)}>
+                            {/* All questions are open; a solution only for a question that was answered. */}
+                            <button
+                              className="gold"
+                              disabled={busy || !(drafts.get(q.id) ?? '').trim()}
+                              onClick={() => revealQuestion(q)}
+                            >
                               👁 הצג פתרון
                             </button>
+                            {!(drafts.get(q.id) ?? '').trim() && (
+                              <span className="muted small"> כתבו תשובה כדי לראות את הפתרון</span>
+                            )}
                           </div>
                         )}
                         {solution && (
@@ -479,9 +485,6 @@ export default function PlayerHomework() {
                       </div>
                     )
                   })}
-                {shownQs.length < qs.length && (
-                  <p className="muted small">עוד {qs.length - shownQs.length} שאלות – הבאה תופיע אחרי שתדרג את עצמך</p>
-                )}
                 {t.target_count && win && (
                   <DayStrip
                     start={win.start}

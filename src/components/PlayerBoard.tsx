@@ -9,7 +9,16 @@ import PlayTable from './PlayTable'
  * The question's board as text, under its image. A player who thinks it's wrong compares it with the
  * image, then fixes it or just reports it. The coach sees who fixed what.
  */
-export default function PlayerBoard({ q, onFixed }: { q: Question; onFixed: (b: Board) => void }) {
+export default function PlayerBoard({
+  q,
+  solution,
+  onFixed,
+}: {
+  q: Question
+  /** Hands from the solution's diagram – only once the player may see the solution. */
+  solution?: Board['hands']
+  onFixed: (b: Board) => void
+}) {
   const [step, setStep] = useState<'view' | 'compare' | 'fix' | 'sent'>('view')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,7 +51,7 @@ export default function PlayerBoard({ q, onFixed }: { q: Question; onFixed: (b: 
       <button type="button" className="gold small play-btn" onClick={() => setPlaying(true)}>
         ▶ שחק את הבורד
       </button>
-      {playing && <PlayTable board={board} onClose={() => setPlaying(false)} />}
+      {playing && <PlayTable board={board} solution={solution} onClose={() => setPlaying(false)} />}
       <details className="player-board">
         <summary>
           הבורד כטקסט

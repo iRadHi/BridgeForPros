@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SEATS, SUITS, nextSeat, seatName, showContract, showLead, type Board, type Seat } from '../lib/board'
-import { SUIT_LETTERS, completeDeal, legalCards, replay, scoreResult, type PlayedCard } from '../lib/play'
+import { SUIT_LETTERS, completeDeal, legalCards, replay, scoreResult, startOf, type PlayedCard } from '../lib/play'
 
 const suitSym = (s: string) => SUITS[SUIT_LETTERS.indexOf(s)]
 const isRed = (card: string) => card[0] === 'H' || card[0] === 'D'
@@ -28,10 +28,27 @@ function ContractText({ c }: { c: string }) {
   return <span className={c[1] === 'H' || c[1] === 'D' ? 'red-suit' : undefined}>{text}</span>
 }
 
-/** Play a board with all four hands open (option A): click the cards of every seat in turn. */
-export default function PlayTable({ board, onClose }: { board: Board; onClose: () => void }) {
-  const [deal, setDeal] = useState(() => completeDeal(board))
-  const [played, setPlayed] = useState<string[]>([])
+/**
+ * Play a board with all four hands open (option A): click the cards of every seat in turn.
+ * Hands the question doesn't show come from the solution's diagram (when given), else at random.
+ * Play starts from the position the question describes (board.played, else after the lead).
+ */
+export default function PlayTable({
+  board,
+  solution,
+  onClose,
+  onSavePosition,
+}: {
+  board: Board
+  /** Hands from the solution's diagram – pass only to someone allowed to see the solution. */
+  solution?: Board['hands'] | null
+  onClose: () => void
+  /** Coach only: save the cards played so far as the question's position (undefined = clear). */
+  onSavePosition?: (played: string[] | undefined) => void
+}) {
+  const [deal, setDeal] = useState(() => completeDeal(board, solution))
+  /** null = at the question's position. */
+  const [moves, setMoves] = useState<string[] | null>(null)
   const [contract, setContract] = useState(board.contract)
   const [declarer, setDeclarer] = useState<Seat | null>(board.declarer)
 
@@ -46,10 +63,20 @@ export default function PlayTable({ board, onClose }: { board: Board; onClose: (
   }, [onClose])
 
   const ready = !!(deal && contract && declarer)
+  const start = useMemo(
+    () => (ready ? startOf(board, deal!, contract, declarer!) : []),
+    [ready, board, deal, contract, declarer],
+  )
+  const played = moves ?? start
+  const setPlayed = (f: (p: string[]) => string[]) => setMoves(f(played))
   const st = useMemo(
     () => (ready ? replay(deal!, contract, declarer!, played) : null),
     [ready, deal, contract, declarer, played],
   )
+  // The coach may go back before the question's position (to record it again); players may not.
+  const floor = onSavePosition ? 0 : start.length
+  const canRecord = !!onSavePosition && !!board.contract && !!board.declarer
+  const savedHere = (board.played ?? []).join() === played.join() && !!board.played?.length
 
   const vulSeat = (s: Seat) =>
     board.vul === 'all' ||
@@ -83,7 +110,7 @@ export default function PlayTable({ board, onClose }: { board: Board; onClose: (
                 type="button"
                 className="icon-btn"
                 title="בטל קלף"
-                disabled={!played.length}
+                disabled={played.length <= floor}
                 onClick={() => setPlayed((p) => p.slice(0, -1))}
               >
                 ↶
@@ -92,8 +119,8 @@ export default function PlayTable({ board, onClose }: { board: Board; onClose: (
                 type="button"
                 className="icon-btn"
                 title="התחל מחדש"
-                disabled={!played.length}
-                onClick={() => setPlayed([])}
+                disabled={moves === null}
+                onClick={() => setMoves(null)}
               >
                 ⟲
               </button>
@@ -118,6 +145,15 @@ export default function PlayTable({ board, onClose }: { board: Board; onClose: (
         />
       ) : (
         <>
+          {board.text && (
+            <details className="play-question" dir="rtl">
+              <summary>📄 השאלה</summary>
+              <p className="pre">{board.text}</p>
+            </details>
+          )}
+          {deal.fromSolution.length > 0 && (
+            <p className="play-note">הידיים של {deal.fromSolution.map((s) => seatName[s]).join(' ו')} נלקחו מהפתרון.</p>
+          )}
           {deal.random.length > 0 && (
             <p className="play-note">
               הידיים של {deal.random.map((s) => seatName[s]).join(' ו')} לא מופיעות בשאלה וחולקו באקראי.{' '}
@@ -125,15 +161,38 @@ export default function PlayTable({ board, onClose }: { board: Board; onClose: (
                 type="button"
                 className="link"
                 onClick={() => {
-                  setDeal(completeDeal(board))
-                  setPlayed([])
+                  setDeal(completeDeal(board, solution))
+                  setMoves(null)
                 }}
               >
                 חלק מחדש
               </button>
             </p>
           )}
-          {board.lead && !played.length && <p className="play-note">הובלה בספר: {showLead(board.lead)}</p>}
+          {board.lead && !start.length && <p className="play-note">הובלה בספר: {showLead(board.lead)}</p>}
+          {start.length > 0 && moves === null && (
+            <p className="play-note">
+              המשחק מתחיל מהמצב שבשאלה ({start.length === 1 ? 'ההובלה כבר שוחקה' : `${start.length} קלפים כבר שוחקו`}).
+            </p>
+          )}
+          {canRecord && (
+            <div className="play-record" dir="rtl">
+              <span>מאמן: שחקו את הקלפים שמתוארים בשאלה ושמרו – השחקנים יתחילו מאותו מצב.</span>
+              <button
+                type="button"
+                className="gold small"
+                disabled={savedHere || !played.length}
+                onClick={() => onSavePosition!(played)}
+              >
+                {savedHere ? '✓ נשמר כמצב השאלה' : `📍 שמור כמצב השאלה (${played.length} קלפים)`}
+              </button>
+              {!!board.played?.length && (
+                <button type="button" className="link" onClick={() => onSavePosition!(undefined)}>
+                  נקה
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="play-table" dir="ltr">
             {SEATS.map((s) => {
@@ -179,7 +238,7 @@ export default function PlayTable({ board, onClose }: { board: Board; onClose: (
               board={board}
               tricks={st!.declarerTricks}
               history={st!.tricks}
-              onAgain={() => setPlayed([])}
+              onAgain={() => setMoves(null)}
             />
           )}
         </>

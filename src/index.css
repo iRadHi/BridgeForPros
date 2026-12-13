@@ -2153,3 +2153,43 @@ button.pcard.mini {
   align-self: flex-start;
   margin: 6px 0;
 }
+.play-question {
+  max-width: 700px;
+  margin: 6px auto 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 0.85em;
+}
+.play-question summary {
+  cursor: pointer;
+}
+.play-question p {
+  margin: 4px 0;
+}
+.play-record {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 10px;
+  max-width: 700px;
+  margin: 6px auto 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--gold);
+  border-radius: 8px;
+  font-size: 0.85em;
+}
+.solution-deal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-2);
+}
+.solution-deal p {
+  margin: 0;
+}

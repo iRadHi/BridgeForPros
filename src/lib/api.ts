@@ -124,6 +124,8 @@ export async function loadHomework(id: string) {
 export interface Solution {
   solution: string
   image_paths: string[]
+  /** The solution's diagram as data (usually the full deal), read from its images. null = not converted. */
+  board: Board | null
 }
 
 export const hasSolution = (s: Solution | undefined) => !!s && (!!s.solution.trim() || s.image_paths.length > 0)
@@ -132,9 +134,14 @@ export const hasSolution = (s: Solution | undefined) => !!s && (!!s.solution.tri
 export async function loadSolutions(questionIds: string[]) {
   if (!questionIds.length) return new Map<string, Solution>()
   const rows = check(
-    await db().from('question_solutions').select('question_id, solution, image_paths').in('question_id', questionIds),
+    await db()
+      .from('question_solutions')
+      .select('question_id, solution, image_paths, board')
+      .in('question_id', questionIds),
   ) as ({ question_id: string } & Solution)[]
-  return new Map(rows.map((r) => [r.question_id, { solution: r.solution, image_paths: r.image_paths ?? [] }]))
+  return new Map(
+    rows.map((r) => [r.question_id, { solution: r.solution, image_paths: r.image_paths ?? [], board: r.board }]),
+  )
 }
 
 export function statusOf(sub: Submission | undefined) {

@@ -11,7 +11,8 @@ import {
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { fmtDateTime, hasSolution, imageUrl, playerName, type BoardFix, type Question, type Solution, type Task } from '../lib/api'
-import { emptyBoard, type Board } from '../lib/board'
+import { SEATS, SUITS, emptyBoard, seatName, type Board } from '../lib/board'
+import { completeDeal } from '../lib/play'
 import BoardEditor from './BoardEditor'
 import PlayTable from './PlayTable'
 import Modal from './Modal'
@@ -42,6 +43,9 @@ interface Props {
   /** Read questions' images into text (hands, auction…). */
   onConvert: (t: Task, qs: Question[]) => void
   onSaveBoard: (q: Question, board: Board | null) => void
+  onConvertSolutions: (t: Task, qs: Question[]) => void
+  onSaveSolutionBoard: (q: Question, board: Board | null) => void
+  onSavePosition: (q: Question, played: string[] | undefined) => void
   /** Players' board reports the coach hasn't checked yet. */
   fixes: BoardFix[]
 }
@@ -125,6 +129,16 @@ export default function SectionEditor(p: Props) {
     const unchecked = p.questions.filter((q) => q.board?.source === 'ocr' && q.image_paths.length)
     if (!unchecked.length) return alert('כל השאלות כבר הומרו ונבדקו.')
     if (confirm(`לזהות מחדש מהתמונה את ${unchecked.length} השאלות שעוד לא נבדקו?`)) p.onConvert(p.task, unchecked)
+  }
+
+  // Solutions with images whose diagram wasn't read yet.
+  const convertSolutions = () => {
+    const withImages = p.questions.filter((q) => p.solutions.get(q.id)?.image_paths.length)
+    if (!withImages.length) return alert('אין תמונות פתרון בסט הזה.')
+    const missing = withImages.filter((q) => !p.solutions.get(q.id)!.board)
+    if (missing.length) return p.onConvertSolutions(p.task, missing)
+    if (confirm(`כל הפתרונות כבר הומרו. לזהות מחדש את ${withImages.length} הפתרונות? תיקונים שנעשו יוחלפו.`))
+      p.onConvertSolutions(p.task, withImages)
   }
 
   return (
@@ -211,9 +225,15 @@ export default function SectionEditor(p: Props) {
                 טקסט: {p.questions.filter((q) => q.board).length}/{p.questions.length}
                 {p.questions.some((q) => q.board?.source === 'ocr') &&
                   ` (${p.questions.filter((q) => q.board?.source === 'ocr').length} לבדיקה)`}
+                {' · '}
+                חלוקה מלאה מהפתרון:{' '}
+                {p.questions.filter((q) => fullDealOf(q, p.solutions.get(q.id))).length}/{p.questions.length}
               </span>
               <button className="secondary small" disabled={p.disabled} onClick={convertSet}>
                 🔎 המר שאלות לטקסט
+              </button>
+              <button className="secondary small" disabled={p.disabled} onClick={convertSolutions}>
+                🔎 המר פתרונות (חלוקה מלאה)
               </button>
               <label className="button secondary small">
                 ייבוא פתרונות מ-Word
@@ -306,6 +326,9 @@ export default function SectionEditor(p: Props) {
           onRemoveSolutionImage={p.onRemoveSolutionImage}
           onConvert={(q) => p.onConvert(p.task, [q])}
           onSaveBoard={p.onSaveBoard}
+          onSaveSolutionBoard={p.onSaveSolutionBoard}
+          onConvertSolution={(q) => p.onConvertSolutions(p.task, [q])}
+          onSavePosition={p.onSavePosition}
         />
       )}
     </div>
@@ -383,6 +406,9 @@ function QuestionSheet(p: {
   onRemoveSolutionImage: (q: Question, path: string) => void
   onConvert: (q: Question) => void
   onSaveBoard: (q: Question, board: Board | null) => void
+  onSaveSolutionBoard: (q: Question, board: Board | null) => void
+  onConvertSolution: (q: Question) => void
+  onSavePosition: (q: Question, played: string[] | undefined) => void
 }) {
   const [prompt, setPrompt] = useState(p.q.prompt)
   const [manual, setManual] = useState(false)
@@ -423,7 +449,14 @@ function QuestionSheet(p: {
           ▶ שחק את הבורד
         </button>
       )}
-      {playing && p.q.board && <PlayTable board={p.q.board} onClose={() => setPlaying(false)} />}
+      {playing && p.q.board && (
+        <PlayTable
+          board={p.q.board}
+          solution={p.solution?.board?.hands}
+          onClose={() => setPlaying(false)}
+          onSavePosition={(played) => p.onSavePosition(p.q, played)}
+        />
+      )}
       {p.fixes.length > 0 && (
         <ul className="board-fixes">
           {p.fixes.map((f) => (
@@ -485,6 +518,15 @@ function QuestionSheet(p: {
           }}
         />
       </label>
+      {!!p.solution?.image_paths.length && (
+        <SolutionDeal
+          q={p.q}
+          solution={p.solution}
+          disabled={p.disabled}
+          onConvert={() => p.onConvertSolution(p.q)}
+          onSave={(b) => p.onSaveSolutionBoard(p.q, b)}
+        />
+      )}
       <label>
         טקסט פתרון (אופציונלי)
         <textarea rows={4} value={solution} onChange={(e) => setSolution(e.target.value)} />
@@ -504,5 +546,99 @@ function QuestionSheet(p: {
         </button>
       </div>
     </Modal>
+  )
+}
+
+/** The question's hands with the hidden ones from the solution's diagram, when they agree; else null. */
+function fullDealOf(q: Question, s: Solution | undefined) {
+  if (!q.board || !s?.board) return null
+  const d = completeDeal(q.board, s.board.hands)
+  return d && d.random.length === 0 ? d : null
+}
+
+/** The solution's diagram as data: what was read, whether it fits the question, and a form to fix it. */
+function SolutionDeal(p: {
+  q: Question
+  solution: Solution
+  disabled: boolean
+  onConvert: () => void
+  onSave: (b: Board) => void
+}) {
+  const [edit, setEdit] = useState(false)
+  const b = p.solution.board
+  const seats = b ? SEATS.filter((s) => b.hands[s]) : []
+  const full = fullDealOf(p.q, p.solution)
+  const missing = p.q.board ? SEATS.filter((s) => !p.q.board!.hands[s]) : []
+  return (
+    <div className="solution-deal">
+      <strong>חלוקה מהפתרון (למשחק הבורד)</strong>
+      {!b ? (
+        <p className="muted small">הפתרון עוד לא הומר.</p>
+      ) : (
+        <p className={full ? 'board-status ok' : 'board-status ocr'}>
+          {!seats.length
+            ? 'לא נמצאה חלוקה בתמונות הפתרון.'
+            : `זוהו ${seats.length} ידיים (${seats.map((s) => seatName[s]).join(', ')}). `}
+          {full
+            ? missing.length
+              ? `✓ משלים את הידיים החסרות בשאלה (${missing.map((s) => seatName[s]).join(', ')}).` +
+                (full.byPlace ? ' בפתרון אין שושנת רוחות – הידיים שובצו לפי מיקומן בתמונה. בדקו:' : '')
+              : '✓ תואם לשאלה.'
+            : seats.length
+              ? '⚠ לא תואם לידיים שבשאלה או שחסרות ידיים – בדקו ותקנו.'
+              : ''}
+        </p>
+      )}
+      {full?.byPlace && (
+        <div className="row">
+          {missing.map((s) => (
+            <span key={s} className="small">
+              {seatName[s]}: {full.hands[s].map((h, i) => SUITS[i] + (h ? h.replace('T', '10') : '—')).join(' ')}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="small"
+            disabled={p.disabled}
+            onClick={() => p.onSave({ ...b!, hands: Object.fromEntries(missing.map((s) => [s, full.hands[s]])) })}
+          >
+            ✓ נכון
+          </button>
+          {missing.length === 2 && (
+            <button
+              type="button"
+              className="secondary small"
+              disabled={p.disabled}
+              onClick={() =>
+                p.onSave({ ...b!, hands: { [missing[0]]: full.hands[missing[1]], [missing[1]]: full.hands[missing[0]] } })
+              }
+            >
+              ⇄ החלף בין {seatName[missing[0]]} ל{seatName[missing[1]]}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="row">
+        <button type="button" className="secondary small" disabled={p.disabled} onClick={p.onConvert}>
+          🔎 {b ? 'זהה מחדש' : 'המר'} מתמונות הפתרון
+        </button>
+        {b && (
+          <button type="button" className="secondary small" onClick={() => setEdit(!edit)}>
+            {edit ? 'סגור עריכה' : '✏ תקן ידיים'}
+          </button>
+        )}
+      </div>
+      {edit && b && (
+        <BoardEditor
+          key={JSON.stringify(b)}
+          board={b}
+          saved
+          disabled={p.disabled}
+          status="ידיים מהפתרון – רק הידיים משמשות למשחק. תקנו מול תמונת הפתרון ושמרו."
+          saveLabel="שמור ידיים"
+          onSave={p.onSave}
+        />
+      )}
+    </div>
   )
 }

@@ -154,7 +154,8 @@ export default function BoardEditor(p: {
       const c = contractFromAuction(r.board.dealer, r.board.auction)
       if (c) Object.assign(r.board, c)
     }
-    p.onSave(r.board)
+    // The question's position is set on the play table, not here: keep it.
+    p.onSave(p.board.played ? { ...r.board, played: p.board.played } : r.board)
   }
 
   return (

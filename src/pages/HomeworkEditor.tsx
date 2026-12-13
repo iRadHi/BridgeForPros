@@ -277,6 +277,23 @@ export default function HomeworkEditor() {
   // ---------- questions as text ----------
   /** Read the questions' images into text (OCR in the browser). Each is saved as a draft for the coach to check. */
   const convertQuestions = (t: Task, qs: Question[]) =>
+    ocrEach(t, qs, 'שאלה', (q) => q.image_paths, async (q, board) => {
+      check(await db().from('questions').update({ board }).eq('id', q.id))
+    })
+
+  /** Read the solutions' images: their diagram (usually the full deal) fills the hands the question hides. */
+  const convertSolutions = (t: Task, qs: Question[]) =>
+    ocrEach(t, qs, 'פתרון', (q) => solutions.get(q.id)?.image_paths ?? [], async (q, board) => {
+      check(await db().from('question_solutions').update({ board }).eq('question_id', q.id))
+    })
+
+  const ocrEach = (
+    t: Task,
+    qs: Question[],
+    what: string,
+    pathsOf: (q: Question) => string[],
+    save: (q: Question, board: Board) => Promise<void>,
+  ) =>
     run('טוען זיהוי טקסט…', async () => {
       const { createOcr } = await import('../lib/ocr')
       const ocr = await createOcr()
@@ -284,17 +301,16 @@ export default function HomeworkEditor() {
       try {
         const all = questions.filter((q) => q.task_id === t.id).sort((a, b) => a.position - b.position)
         for (const [i, q] of qs.entries()) {
-          setBusy(qs.length > 1 ? `ממיר שאלה ${i + 1} מתוך ${qs.length}…` : 'ממיר את השאלה לטקסט…')
+          setBusy(qs.length > 1 ? `ממיר ${what} ${i + 1} מתוך ${qs.length}…` : `ממיר את ה${what} לטקסט…`)
           try {
             const images = await Promise.all(
-              q.image_paths.map(async (path) => {
+              pathsOf(q).map(async (path) => {
                 const r = await fetch(imageUrl(path))
                 if (!r.ok) throw new Error(`image ${r.status}`)
                 return r.blob()
               }),
             )
-            const board = await ocr.read(images)
-            check(await db().from('questions').update({ board }).eq('id', q.id))
+            await save(q, await ocr.read(images))
           } catch {
             failed.push(all.indexOf(q) + 1)
           }
@@ -303,7 +319,20 @@ export default function HomeworkEditor() {
         await ocr.terminate()
       }
       await reload()
-      if (failed.length) alert(`לא הצלחתי להמיר את שאלות ${failed.join(', ')}. אפשר לנסות שוב או להזין ידנית.`)
+      if (failed.length) alert(`לא הצלחתי להמיר (${what}) בשאלות ${failed.join(', ')}. אפשר לנסות שוב או להזין ידנית.`)
+    })
+
+  const saveSolutionBoard = (q: Question, board: Board | null) =>
+    run('שומר…', async () => {
+      check(await db().from('question_solutions').update({ board }).eq('question_id', q.id))
+      await reload()
+    })
+
+  /** The question's position (cards already played), recorded by the coach on the play table. */
+  const savePosition = (q: Question, played: string[] | undefined) =>
+    run('שומר…', async () => {
+      check(await db().from('questions').update({ board: { ...q.board!, played } }).eq('id', q.id))
+      await reload()
     })
 
   const saveBoard = (q: Question, board: Board | null) =>
@@ -537,6 +566,9 @@ export default function HomeworkEditor() {
               onRemoveImage={removeImage}
               onConvert={convertQuestions}
               onSaveBoard={saveBoard}
+              onConvertSolutions={convertSolutions}
+              onSaveSolutionBoard={saveSolutionBoard}
+              onSavePosition={savePosition}
             />
           ))}
           <div className="add-section">
