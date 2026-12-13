@@ -246,7 +246,9 @@ export default function PlayTable({
           {board.text && (
             <details className="play-question" dir="rtl">
               <summary>📄 השאלה</summary>
-              <p className="pre">{board.text}</p>
+              <p className="pre" dir="auto">
+                {board.text}
+              </p>
             </details>
           )}
           {deal.fromSolution.length > 0 && (
@@ -323,6 +325,8 @@ export default function PlayTable({
             </p>
           )}
 
+          {!st!.done && <TurnLine st={st!} />}
+
           <div className="play-table" dir="ltr">
             {SEATS.map((s) => {
               const turn = !st!.done && st!.turn === s
@@ -379,6 +383,22 @@ export default function PlayTable({
   )
 }
 
+/** Whose turn it is and, during a trick, whether they must follow the suit led. */
+function TurnLine({ st }: { st: NonNullable<ReturnType<typeof replay>> }) {
+  const led = st.current[0]?.card[0]
+  const canFollow = !!led && st.left[st.turn].some((c) => c[0] === led)
+  return (
+    <p className="turn-line" dir="rtl">
+      תור: <strong>{seatName[st.turn]}</strong>
+      {!led
+        ? ' · מוביל ללקיחה – אפשר כל קלף'
+        : canFollow
+          ? ` · חובה לשרת ${suitSym(led)} (הובלה של ${seatName[st.current[0].seat]})`
+          : ` · אין לו ${suitSym(led)} – אפשר כל קלף`}
+    </p>
+  )
+}
+
 /** The middle of the table: the trick being played, or the last trick with its winner. */
 function Trick({ st, declarer }: { st: NonNullable<ReturnType<typeof replay>>; declarer: Seat }) {
   const last = st.tricks[st.tricks.length - 1]
@@ -396,6 +416,7 @@ function Trick({ st, declarer }: { st: NonNullable<ReturnType<typeof replay>>; d
       {showing.map((p) => (
         <div key={p.card} className={`trick-card at-${p.seat}${winner === p.seat ? ' won' : ''}`}>
           <Card card={p.card} small />
+          {st.current.length > 0 && p === st.current[0] && <span className="lead-tag">הובלה</span>}
         </div>
       ))}
       {!st.current.length && !st.tricks.length && (
