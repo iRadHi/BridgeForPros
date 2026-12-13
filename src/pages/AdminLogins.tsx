@@ -3,7 +3,7 @@ import { check, db, fmtDateTime } from '../lib/api'
 import type { Role } from '../lib/supabase'
 
 const roleLabel: Record<Role, string> = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
-const PAGE = 200
+const PAGE = 25
 
 type Row = {
   id: number
@@ -52,24 +52,28 @@ function parseUA(ua: string | null) {
 // Admin only (route + RLS): sign-ins and app visits (max one per 30 min), newest first.
 export default function AdminLogins() {
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [more, setMore] = useState(false)
+  const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
-  const load = async (from: number) => {
-    const data = check(
-      await db()
-        .from('login_events')
-        .select('id, created_at, role, kind, ip, user_agent, profiles(full_name, username)')
-        .order('created_at', { ascending: false })
-        .range(from, from + PAGE - 1),
-    ) as unknown as Row[]
-    setRows((prev) => (from ? [...(prev ?? []), ...data] : data))
-    setMore(data.length === PAGE)
+  const load = async (p: number) => {
+    const res = await db()
+      .from('login_events')
+      .select('id, created_at, role, kind, ip, user_agent, profiles(full_name, username)', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(p * PAGE, p * PAGE + PAGE - 1)
+    setRows(check(res) as unknown as Row[])
+    setTotal(res.count ?? 0)
+    setPage(p)
+    window.scrollTo(0, 0)
   }
 
   useEffect(() => {
     load(0).catch((e) => setError(e.message))
   }, [])
+
+  const pages = Math.max(1, Math.ceil(total / PAGE))
+  const go = (p: number) => load(p).catch((e) => setError(e.message))
 
   if (error) return <p className="error">{error}</p>
   if (!rows) return <p className="center">טוען…</p>
@@ -124,10 +128,16 @@ export default function AdminLogins() {
           </table>
         </div>
       )}
-      {more && (
+      {pages > 1 && (
         <p className="center-row row">
-          <button className="secondary" onClick={() => load(rows.length).catch((e) => setError(e.message))}>
-            טען עוד
+          <button className="secondary-light" disabled={page === 0} onClick={() => go(page - 1)}>
+            → הקודם
+          </button>
+          <span className="pager-text">
+            עמוד {page + 1} מתוך {pages} <small>({total} רשומות)</small>
+          </span>
+          <button className="secondary-light" disabled={page >= pages - 1} onClick={() => go(page + 1)}>
+            הבא ←
           </button>
         </p>
       )}

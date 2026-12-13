@@ -963,7 +963,8 @@ button.link.danger-link {
   background: var(--navy);
   color: var(--gold-soft);
 }
-a.button.secondary-light {
+a.button.secondary-light,
+button.secondary-light {
   background: transparent;
   color: var(--gold-soft);
   border-color: var(--gold);
@@ -1598,4 +1599,9 @@ table.data tr.player-lessons td {
 }
 .day-count.ok {
   color: var(--green);
+}
+
+/* Page x of y, on the felt background */
+.pager-text {
+  color: var(--gold-soft);
 }
