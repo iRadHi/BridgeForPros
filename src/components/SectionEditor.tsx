@@ -452,7 +452,8 @@ function QuestionSheet(p: {
       {playing && p.q.board && (
         <PlayTable
           board={p.q.board}
-          solution={p.solution?.board?.hands}
+          solution={p.solution?.board}
+          solver
           onClose={() => setPlaying(false)}
           onSavePosition={(played) => p.onSavePosition(p.q, played)}
         />

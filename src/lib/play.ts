@@ -58,25 +58,74 @@ export function completeDeal(b: Board, solution?: Board['hands'] | null, rnd: ()
 
   if (noHands) return null
 
+  // Cards the question says hidden seats already played go to those seats. A masked one ('Sx': a
+  // small spade) is the lowest spade not shown – never higher than the real one, so no trick changes
+  // hands. A seat that showed out of a suit gets no more cards of it.
+  const played = b.played?.length && b.contract && b.declarer ? b.played : []
+  const seats = played.length ? seatsOfPlay(b.contract, b.declarer!, played) : []
+  let free = leftOver(b.hands).filter((c) => !played.includes(c))
   const forced: Partial<Record<Seat, string[]>> = {}
-  if (b.played?.length && b.contract && b.declarer) {
-    const seats = seatsOfPlay(b.contract, b.declarer, b.played)
-    b.played.forEach((c, i) => {
-      if (!b.hands[seats[i]]) (forced[seats[i]] ??= []).push(c)
-    })
+  const voids: Partial<Record<Seat, Set<string>>> = {}
+  played.forEach((c, i) => {
+    const s = seats[i]
+    if (b.hands[s]) return
+    let card = c
+    if (c[1] === 'x') {
+      card = free.filter((f) => f[0] === c[0]).sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))[0]
+      if (!card) return
+      free = free.filter((f) => f !== card)
+    }
+    ;(forced[s] ??= []).push(card)
+    const led = played[i - (i % 4)][0]
+    if (c[0] !== led) (voids[s] ??= new Set()).add(led)
+  })
+
+  for (let attempt = 0; ; attempt++) {
+    const rest = [...free]
+    for (let i = rest.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      ;[rest[i], rest[j]] = [rest[j], rest[i]]
+    }
+    // Most constrained seat first; after many failed tries, give up on the voids.
+    const strict = attempt < 50
+    const order = [...missing].sort((a, z) => (voids[z]?.size ?? 0) - (voids[a]?.size ?? 0))
+    const hands = {} as Hands
+    let ok = true
+    for (const s of order) {
+      const own = [...(forced[s] ?? [])]
+      for (let i = 0; i < rest.length && own.length < 13;)
+        if (strict && voids[s]?.has(rest[i][0])) i++
+        else own.push(rest.splice(i, 1)[0])
+      if (own.length < 13) ok = false
+      hands[s] = toHand(own)
+    }
+    if (!ok && strict) continue
+    for (const s of SEATS) if (b.hands[s]) hands[s] = b.hands[s]!
+    return { hands, random: missing, fromSolution: [] }
   }
-  const taken = new Set(Object.values(forced).flat())
-  const rest = leftOver(b.hands).filter((c) => !taken.has(c))
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1))
-    ;[rest[i], rest[j]] = [rest[j], rest[i]]
-  }
-  const hands = {} as Hands
-  for (const s of SEATS) {
-    const own = forced[s] ?? []
-    hands[s] = b.hands[s] ?? toHand([...own, ...rest.splice(0, Math.max(0, 13 - own.length))])
-  }
-  return { hands, random: missing, fromSolution: [] }
+}
+
+/**
+ * The cards played as the public question shows them: a card of a hand the question hides becomes
+ * 'Sx' (a small spade) – unless it's the lead, it's named in the question's text, or it won the
+ * trick. The real cards stay with the solution, which players see only later.
+ */
+export function maskPlayed(b: Board, played: string[]): string[] {
+  if (!b.contract || !b.declarer) return played
+  const seats = seatsOfPlay(b.contract, b.declarer, played)
+  const named = new Set(
+    [...b.text.matchAll(/([♠♥♦♣])\s*(10|[AKQJ2-9])/g)].map(
+      (m) => SUIT_LETTERS['♠♥♦♣'.indexOf(m[1])] + (m[2] === '10' ? 'T' : m[2]),
+    ),
+  )
+  if (b.lead) named.add(b.lead)
+  const trump = trumpOf(b.contract)
+  return played.map((c, i) => {
+    if (b.hands[seats[i]] || named.has(c)) return c
+    const first = i - (i % 4)
+    const trick = played.slice(first, first + 4).map((card, j) => ({ seat: seats[first + j], card }))
+    return trickWinner(trick, trump) === seats[i] ? c : c[0] + 'x'
+  })
 }
 
 /** Cards not in any of these hands. */
@@ -104,7 +153,9 @@ export function seatsOfPlay(contract: string, declarer: Seat, played: string[]):
 
 export const cardsOf = (hand: string[]) => hand.flatMap((h, i) => [...h].map((r) => SUIT_LETTERS[i] + r))
 
-const rankOrder = (c: string) => RANKS.indexOf(c[1])
+/** 0 = ace … 12 = two; a masked card ('Sx') counts as lower than any. */
+export const RANK_ORDER = (c: string) => (c[1] === 'x' ? 13 : RANKS.indexOf(c[1]))
+const rankOrder = RANK_ORDER
 
 function toHand(cards: string[]) {
   return [...SUIT_LETTERS].map((s) =>
@@ -226,17 +277,28 @@ export function scoreResult(contract: string, declarer: Seat, vul: Vul | null, t
   return { diff, score }
 }
 
-/** The longest start of this card sequence that can be played legally with this deal. */
+/**
+ * The longest start of this card sequence that can be played legally with this deal.
+ * A masked card ('Sx') is played as the lowest legal card of its suit.
+ */
 export function playablePrefix(deal: Deal, contract: string, declarer: Seat, cards: string[]): string[] {
   const ok: string[] = []
   for (const c of cards) {
     const st = replay(deal, contract, declarer, ok)
-    if (st.done || !legalCards(st).includes(c)) break
-    ok.push(c)
+    if (st.done) break
+    const legal = legalCards(st)
+    const card = c[1] === 'x' ? legal.filter((l) => l[0] === c[0]).sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))[0] : c
+    if (!card || !legal.includes(card)) break
+    ok.push(card)
   }
   return ok
 }
 
-/** Where play starts: the position the question describes, else after the given opening lead. */
-export const startOf = (b: Board, deal: Deal, contract: string, declarer: Seat) =>
-  playablePrefix(deal, contract, declarer, b.played?.length ? b.played : b.lead ? [b.lead] : [])
+/**
+ * Where play starts: the position the question describes, else after its opening lead.
+ * real = the real cards (kept with the solution) – used only with the real deal, never a random one.
+ */
+export function startOf(b: Board, deal: Deal, contract: string, declarer: Seat, real?: string[]) {
+  const seq = !deal.random.length && real?.length ? real : b.played?.length ? b.played : b.lead ? [b.lead] : []
+  return playablePrefix(deal, contract, declarer, seq)
+}

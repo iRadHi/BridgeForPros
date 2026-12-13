@@ -419,7 +419,7 @@ export default function PlayerHomework() {
                         {q.board && (
                           <PlayerBoard
                             q={q}
-                            solution={solution?.board?.hands}
+                            solution={solution}
                             onFixed={(b) => setQuestions((qs) => qs.map((x) => (x.id === q.id ? { ...x, board: b } : x)))}
                           />
                         )}

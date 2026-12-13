@@ -17,6 +17,7 @@ import {
   type Task,
 } from '../lib/api'
 import type { Board } from '../lib/board'
+import { maskPlayed } from '../lib/play'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
@@ -329,9 +330,23 @@ export default function HomeworkEditor() {
     })
 
   /** The question's position (cards already played), recorded by the coach on the play table. */
+  /**
+   * The question's position (cards already played), recorded by the coach on the play table.
+   * Players see it before the solution, so cards of hidden hands are masked there (maskPlayed);
+   * the real cards are kept with the solution's diagram, which they see only with the solution.
+   */
   const savePosition = (q: Question, played: string[] | undefined) =>
     run('שומר…', async () => {
-      check(await db().from('questions').update({ board: { ...q.board!, played } }).eq('id', q.id))
+      const masked = played && maskPlayed(q.board!, played)
+      check(await db().from('questions').update({ board: { ...q.board!, played: masked } }).eq('id', q.id))
+      const sol = solutions.get(q.id)?.board
+      if (sol)
+        check(
+          await db()
+            .from('question_solutions')
+            .update({ board: { ...sol, played } })
+            .eq('question_id', q.id),
+        )
       await reload()
     })
 

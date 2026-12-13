@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { emptyBoard, handSize, type Board } from './board'
-import { completeDeal, legalCards, replay, scoreResult, seatsOfPlay, startOf, trickWinner, type Deal } from './play'
+import {
+  completeDeal,
+  legalCards,
+  maskPlayed,
+  replay,
+  scoreResult,
+  seatsOfPlay,
+  startOf,
+  trickWinner,
+  type Deal,
+} from './play'
 
 const board = (hands: Board['hands']): Board => ({ ...emptyBoard(), hands })
 
@@ -151,5 +161,46 @@ describe('startOf', () => {
     expect(startOf({ ...b, lead: 'CA' }, deal, '4S', 'S')).toEqual(['CA'])
     expect(startOf({ ...b, lead: 'HA' }, deal, '4S', 'S')).toEqual([])
     expect(startOf({ ...b, lead: 'CA', played: ['CK', 'S2', 'H2', 'HA'] }, deal, '4S', 'S')).toEqual(['CK', 'S2', 'H2'])
+  })
+})
+
+describe('the position players see before the solution', () => {
+  const N = ['AKQJ', 'AKQ', 'AKQ', 'AKQ']
+  const S = ['T987', 'JT9', 'JT9', 'JT9']
+  // Real hidden hands: E ['65432','87','876','876'], W ['','65432','5432','5432'] (no spades).
+  // 3NT by South. W leads ♥5 (the book's lead), N ♥A, E ♥8, S ♥9. N leads ♠A, E ♠3, S ♠7, W discards ♦2.
+  const real = ['H5', 'HA', 'H8', 'H9', 'SA', 'S3', 'S7', 'D2']
+  const b: Board = { ...board({ N, S }), contract: '3N', declarer: 'S', lead: 'H5', text: '' }
+
+  it("hides hidden hands' small cards, keeps the lead, named cards and trick winners", () => {
+    expect(maskPlayed(b, real)).toEqual(['H5', 'HA', 'Hx', 'H9', 'SA', 'Sx', 'S7', 'Dx'])
+    expect(maskPlayed({ ...b, text: 'East follows with the ♥ 8.' }, real)[2]).toBe('H8')
+    // East wins the trick with ♥K: shown.
+    expect(maskPlayed({ ...b, hands: { N: ['AKQJ', 'AQ2', 'AKQ', 'AKQ'], S } }, ['H5', 'H2', 'HK'])).toEqual([
+      'H5',
+      'H2',
+      'HK',
+    ])
+  })
+
+  it('a random deal plays the masked position: small cards, and the void kept', () => {
+    const pub = { ...b, played: maskPlayed(b, real) }
+    for (let i = 0; i < 30; i++) {
+      const d = completeDeal(pub)!
+      const start = startOf(pub, d, '3N', 'S')
+      expect(start).toHaveLength(8)
+      // West showed out of spades: no spades left.
+      expect(replay(d, '3N', 'S', start).left.W.some((c) => c[0] === 'S')).toBe(false)
+      // Same tricks as the real play.
+      expect(seatsOfPlay('3N', 'S', start)).toEqual(seatsOfPlay('3N', 'S', real))
+    }
+  })
+
+  it('the real cards are used only with the real deal', () => {
+    const pub = { ...b, played: maskPlayed(b, real) }
+    const realDeal = completeDeal(pub, { E: ['65432', '87', '876', '876'], W: ['', '65432', '5432', '5432'] })!
+    expect(startOf(pub, realDeal, '3N', 'S', real)).toEqual(real)
+    const randomDeal = completeDeal(pub)!
+    expect(startOf(pub, randomDeal, '3N', 'S', real)).not.toContain('H8')
   })
 })

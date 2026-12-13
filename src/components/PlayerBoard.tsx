@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { check, db, imageUrl, type Question } from '../lib/api'
+import { check, db, imageUrl, type Question, type Solution } from '../lib/api'
 import type { Board } from '../lib/board'
 import BoardDiagram from './BoardDiagram'
 import BoardEditor from './BoardEditor'
@@ -15,8 +15,8 @@ export default function PlayerBoard({
   onFixed,
 }: {
   q: Question
-  /** Hands from the solution's diagram – only once the player may see the solution. */
-  solution?: Board['hands']
+  /** The question's solution – present only once the player may see it (RLS). */
+  solution?: Solution
   onFixed: (b: Board) => void
 }) {
   const [step, setStep] = useState<'view' | 'compare' | 'fix' | 'sent'>('view')
@@ -51,7 +51,9 @@ export default function PlayerBoard({
       <button type="button" className="gold small play-btn" onClick={() => setPlaying(true)}>
         ▶ שחק את הבורד
       </button>
-      {playing && <PlayTable board={board} solution={solution} onClose={() => setPlaying(false)} />}
+      {playing && (
+        <PlayTable board={board} solution={solution?.board} solver={!!solution} onClose={() => setPlaying(false)} />
+      )}
       <details className="player-board">
         <summary>
           הבורד כטקסט

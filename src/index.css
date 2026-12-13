@@ -2193,3 +2193,64 @@ button.pcard.mini {
 .solution-deal p {
   margin: 0;
 }
+/* double-dummy solver on the play table */
+.play-solver {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 6px auto 0;
+  font-size: 0.85em;
+}
+.play-solver label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--gold-soft);
+  white-space: nowrap;
+}
+.play-solver select {
+  padding: 3px 6px;
+  font-size: 1em;
+}
+.play-mark {
+  max-width: 600px;
+  margin: 6px auto 0;
+  padding: 3px 10px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+.play-mark.good {
+  background: #dcefe1;
+  color: var(--green);
+}
+.play-mark.bad {
+  background: #fbe3df;
+  color: var(--red);
+}
+.small-note {
+  font-size: 0.75em;
+  opacity: 0.8;
+}
+/* Bottom-left: the part of a card the next card in the fan doesn't cover. */
+button.pcard .dd-val {
+  position: absolute;
+  bottom: 1px;
+  left: 2px;
+  font-size: 0.8em;
+  color: var(--navy);
+  background: var(--gold-soft);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+button.pcard.best {
+  box-shadow: 0 0 0 2px var(--gold), 0 0 8px var(--gold);
+}
+.dd-bad {
+  color: var(--red);
+}
