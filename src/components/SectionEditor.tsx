@@ -24,7 +24,7 @@ interface Props {
   questions: Question[]
   solutions: Map<string, Solution>
   disabled: boolean
-  onSaveTask: (t: Task, patch: Pick<Task, 'title' | 'instructions' | 'url'>) => void
+  onSaveTask: (t: Task, patch: Partial<Pick<Task, 'title' | 'instructions' | 'url' | 'reveal_per_question' | 'target_count'>>) => void
   onDeleteTask: (t: Task) => void
   onAddImages: (t: Task, images: NewImage[]) => void
   onImportWord: (t: Task, files: File[]) => void
@@ -48,10 +48,15 @@ export default function SectionEditor(p: Props) {
   const [title, setTitle] = useState(p.task.title)
   const [instructions, setInstructions] = useState(p.task.instructions)
   const [url, setUrl] = useState(p.task.url ?? '')
+  const [target, setTarget] = useState(p.task.target_count ? String(p.task.target_count) : '')
   const [openId, setOpenId] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const isSet = p.task.kind === 'question_set'
-  const dirty = title !== p.task.title || instructions !== p.task.instructions || url !== (p.task.url ?? '')
+  const dirty =
+    title !== p.task.title ||
+    instructions !== p.task.instructions ||
+    url !== (p.task.url ?? '') ||
+    target !== (p.task.target_count ? String(p.task.target_count) : '')
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -124,10 +129,25 @@ export default function SectionEditor(p: Props) {
         קישור (אופציונלי)
         <input dir="ltr" type="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
       </label>
+      {!isSet && (
+        <label>
+          צ׳אלנג׳ יומי – כמה ימים לבצע (ריק = מטלה רגילה)
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            placeholder="למשל 3"
+            value={target}
+            onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))}
+          />
+        </label>
+      )}
       {dirty && (
         <button
           disabled={p.disabled || !title}
-          onClick={() => p.onSaveTask(p.task, { title, instructions, url: url || null })}
+          onClick={() =>
+            p.onSaveTask(p.task, { title, instructions, url: url || null, target_count: Number(target) || null })
+          }
         >
           שמור סעיף
         </button>
@@ -135,6 +155,15 @@ export default function SectionEditor(p: Props) {
 
       {isSet && (
         <>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={p.task.reveal_per_question}
+              disabled={p.disabled}
+              onChange={(e) => p.onSaveTask(p.task, { reveal_per_question: e.target.checked })}
+            />
+            פתרון אחרי כל שאלה (אחרת – כל הפתרונות בסיום ה-SET)
+          </label>
           <h4 className="sub">
             שאלות ({p.questions.length})
             {p.questions.length > 1 && <span className="muted small"> · גרור כדי לשנות סדר</span>}

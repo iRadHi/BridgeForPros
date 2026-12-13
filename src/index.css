@@ -1538,3 +1538,64 @@ table.data tr.player-lessons td {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
+
+/* Daily challenge: one box per day */
+.day-strip-wrap {
+  margin-top: 12px;
+}
+.day-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.day-strip .day {
+  width: 46px;
+  height: 52px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 8px;
+  border: 1.5px solid var(--card-border);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: none;
+}
+.day-strip .day small {
+  font-size: 0.72em;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.day-strip .day.today {
+  border-color: var(--gold);
+}
+.day-strip .day.on {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.day-strip .day.on small {
+  color: #dcefe2;
+}
+.day-strip .day:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.day-strip .day:disabled:not(.on):not(.ro) {
+  opacity: 0.4;
+}
+.small .day-strip .day {
+  width: 34px;
+  height: 40px;
+  font-size: 0.85em;
+}
+.day-count {
+  margin-top: 8px;
+  font-weight: 500;
+}
+.day-count.ok {
+  color: var(--green);
+}

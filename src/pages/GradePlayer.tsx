@@ -6,6 +6,7 @@ import {
   fmtDateTime,
   gradeLabel,
   imageUrl,
+  loadChallengeWindow,
   loadHomework,
   loadSolutions,
   statusOf,
@@ -18,10 +19,12 @@ import {
   type Solution,
   type Submission,
   type Task,
+  type TaskDay,
 } from '../lib/api'
 import type { Profile } from '../lib/supabase'
 import SolutionView from '../components/SolutionView'
 import Stars from '../components/Stars'
+import DayStrip from '../components/DayStrip'
 
 export default function GradePlayer() {
   const { id, playerId } = useParams()
@@ -35,6 +38,8 @@ export default function GradePlayer() {
   const [solutions, setSolutions] = useState<Map<string, Solution>>(new Map())
   const [submission, setSubmission] = useState<Submission | undefined>()
   const [feedback, setFeedback] = useState('')
+  const [days, setDays] = useState<TaskDay[]>([])
+  const [win, setWin] = useState<{ start: string; end: string } | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
 
   const reload = async () => {
@@ -61,6 +66,15 @@ export default function GradePlayer() {
     ) as Submission[]
     setSubmission(subs[0])
     setFeedback(subs[0]?.feedback ?? '')
+    const challenges = data.tasks.filter((t) => t.target_count).map((t) => t.id)
+    if (challenges.length) {
+      setWin(await loadChallengeWindow(id!))
+      setDays(
+        check(
+          await db().from('task_days').select('*').eq('player_id', playerId!).in('task_id', challenges),
+        ) as TaskDay[],
+      )
+    }
   }
 
   useEffect(() => {
@@ -139,6 +153,14 @@ export default function GradePlayer() {
             {completions.get(t.id)?.solutions_viewed_at &&
               ` · 👁 צפה בפתרונות ${fmtDateTime(completions.get(t.id)!.solutions_viewed_at)}`}
           </p>
+          {t.target_count && win && (
+            <DayStrip
+              start={win.start}
+              end={win.end}
+              marked={new Set(days.filter((d) => d.task_id === t.id).map((d) => d.day))}
+              target={t.target_count}
+            />
+          )}
           {t.kind === 'question_set' &&
             questions
               .filter((q) => q.task_id === t.id)

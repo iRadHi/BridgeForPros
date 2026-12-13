@@ -161,7 +161,7 @@ export default function HomeworkEditor() {
       await reload()
     })
 
-  const saveTask = (t: Task, patch: Pick<Task, 'title' | 'instructions' | 'url'>) =>
+  const saveTask = (t: Task, patch: Partial<Pick<Task, 'title' | 'instructions' | 'url' | 'reveal_per_question' | 'target_count'>>) =>
     run('שומר…', async () => {
       check(await db().from('tasks').update(patch).eq('id', t.id))
       await reload()

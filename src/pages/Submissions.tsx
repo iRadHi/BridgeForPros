@@ -5,6 +5,7 @@ import {
   db,
   fmtDateTime,
   gradeLabel,
+  loadChallengeWindow,
   loadHomework,
   statusOf,
   type Answer,
@@ -14,9 +15,11 @@ import {
   type Question,
   type Submission,
   type Task,
+  type TaskDay,
 } from '../lib/api'
 import type { Profile } from '../lib/supabase'
 import Stars from '../components/Stars'
+import DayStrip from '../components/DayStrip'
 
 interface Data {
   hw: Homework
@@ -26,6 +29,8 @@ interface Data {
   answers: Answer[]
   completions: Completion[]
   submissions: Submission[]
+  taskDays: TaskDay[]
+  win: { start: string; end: string } | null
 }
 
 async function load(id: string): Promise<Data> {
@@ -41,7 +46,12 @@ async function load(id: string): Promise<Data> {
     : []
   const submissions = check(await db().from('submissions').select('*').eq('homework_id', id)) as Submission[]
   const players = hp.map((r) => r.profiles).sort((a, b) => a.full_name.localeCompare(b.full_name, 'he'))
-  return { hw, tasks, questions, players, answers, completions, submissions }
+  const challenges = tasks.filter((t) => t.target_count).map((t) => t.id)
+  const taskDays = challenges.length
+    ? (check(await db().from('task_days').select('*').in('task_id', challenges)) as TaskDay[])
+    : []
+  const win = challenges.length ? await loadChallengeWindow(id) : null
+  return { hw, tasks, questions, players, answers, completions, submissions, taskDays, win }
 }
 
 /** All assigned players of one homework: status, sections done, and their answers. */
@@ -58,7 +68,7 @@ export default function Submissions() {
 
   if (error) return <p className="error">{error}</p>
   if (!data) return <p className="center">טוען…</p>
-  const { hw, tasks, questions, players, answers, completions, submissions } = data
+  const { hw, tasks, questions, players, answers, completions, submissions, taskDays, win } = data
 
   return (
     <section>
@@ -86,6 +96,8 @@ export default function Submissions() {
         const doneCount = tasks.filter((t) =>
           completions.some((c) => c.task_id === t.id && c.player_id === p.id && c.done),
         ).length
+        const daysOf = (taskId: string) =>
+          new Set(taskDays.filter((d) => d.task_id === taskId && d.player_id === p.id).map((d) => d.day))
 
         return (
           <div key={p.id} className="card player-sub">
@@ -96,6 +108,10 @@ export default function Submissions() {
                   {sub?.submitted_at ? `הוגש ${fmtDateTime(sub.submitted_at)}` : 'עוד לא הוגש'}
                   {` · סעיפים שבוצעו ${doneCount}/${tasks.length}`}
                   {questions.length > 0 && ` · נענו ${mine.filter((a) => a.answer).length}/${questions.length}`}
+                  {tasks
+                    .filter((t) => t.target_count)
+                    .map((t) => ` · ${t.title}: ${daysOf(t.id).size}/${t.target_count} ימים`)
+                    .join('')}
                 </div>
                 {hwScore.graded > 0 && <Stars score={hwScore} label="ציון" />}
               </div>
@@ -128,6 +144,11 @@ export default function Submissions() {
                         />
                       )}
                     </h4>
+                    {t.target_count && win && (
+                      <div className="small">
+                        <DayStrip start={win.start} end={win.end} marked={daysOf(t.id)} target={t.target_count} />
+                      </div>
+                    )}
                     {c?.note && <p className="muted small">הערה: {c.note}</p>}
                     {qs.map((q, i) => {
                       const a = mine.find((x) => x.question_id === q.id)

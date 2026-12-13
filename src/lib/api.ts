@@ -19,6 +19,10 @@ export interface Task {
   url: string | null
   instructions: string
   position: number
+  /** Solutions open one question at a time (instead of all at the end of the SET). */
+  reveal_per_question: boolean
+  /** Daily challenge: how many days to do it (null = a regular task with one "done"). */
+  target_count: number | null
 }
 
 export interface Question {
@@ -39,6 +43,7 @@ export interface Answer {
   grade_comment: string
   self_grade: Grade | null
   graded_at: string | null
+  solution_viewed_at: string | null
 }
 
 export interface Submission {
@@ -147,3 +152,27 @@ export async function deleteHomework(id: string) {
 export const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('he-IL') : '')
 export const fmtDateTime = (d: string | null) =>
   d ? new Date(d).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : ''
+
+/** A day the player marked doing a daily challenge (YYYY-MM-DD). */
+export interface TaskDay {
+  task_id: string
+  player_id: string
+  day: string
+}
+
+/** The days a homework's daily challenges can be marked on: previous due date → this due date, 7+ days. */
+export async function loadChallengeWindow(hwId: string) {
+  const rows = check(await db().rpc('challenge_window', { hw: hwId })) as { start_day: string; end_day: string }[]
+  return rows[0] ? { start: rows[0].start_day, end: rows[0].end_day } : null
+}
+
+/** All dates from start to end (inclusive), as YYYY-MM-DD. */
+export function daysBetween(start: string, end: string) {
+  const out: string[] = []
+  for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1))
+    out.push(d.toISOString().slice(0, 10))
+  return out
+}
+
+/** Today on this device, as YYYY-MM-DD. */
+export const todayStr = () => new Date().toLocaleDateString('en-CA')

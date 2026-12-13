@@ -4,8 +4,10 @@ import { useAuth } from '../lib/auth'
 import {
   check,
   db,
+  effectiveGrade,
   gradeLabel,
   imageUrl,
+  loadChallengeWindow,
   loadHomework,
   loadSolutions,
   statusOf,
@@ -19,10 +21,12 @@ import {
   type Solution,
   type Submission,
   type Task,
+  type TaskDay,
 } from '../lib/api'
 import SolutionView from '../components/SolutionView'
 import Stars from '../components/Stars'
 import ReminderButton from '../components/ReminderButton'
+import DayStrip from '../components/DayStrip'
 import { Snd } from '../lib/sound'
 
 export default function PlayerHomework() {
@@ -40,6 +44,9 @@ export default function PlayerHomework() {
   // SETs whose solutions the coach entered (the solutions themselves stay hidden until revealed).
   const [withSolutions, setWithSolutions] = useState<Set<string>>(new Set())
   const [submission, setSubmission] = useState<Submission | undefined>()
+  // Daily challenges: days the player marked, per task, and the range of days offered.
+  const [days, setDays] = useState<Map<string, Set<string>>>(new Map())
+  const [win, setWin] = useState<{ start: string; end: string } | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Sections start collapsed; the player opens the one they're working on.
@@ -64,7 +71,10 @@ export default function PlayerHomework() {
     window.clearTimeout(autoTimer.current)
     const { questions, answers, drafts, completions } = latest.current
     const rows = questions
-      .filter((q) => !completions.get(q.task_id)?.solutions_viewed_at && !answers.get(q.id)?.grade && drafts.has(q.id))
+      .filter((q) => {
+        const a = answers.get(q.id)
+        return !completions.get(q.task_id)?.solutions_viewed_at && !a?.solution_viewed_at && !a?.grade && drafts.has(q.id)
+      })
       .filter((q) => drafts.get(q.id) !== (answers.get(q.id)?.answer ?? ''))
       .map((q) => ({ question_id: q.id, player_id: me, answer: drafts.get(q.id) ?? '' }))
     if (!rows.length) return
@@ -129,7 +139,7 @@ export default function PlayerHomework() {
       const backup = localStorage.getItem(backupKey(q.id))
       if (backup === null) continue
       const server = ans.find((a) => a.question_id === q.id)
-      if (backup === (server?.answer ?? '') || server?.grade || lockedTasks.has(q.task_id)) {
+      if (backup === (server?.answer ?? '') || server?.grade || server?.solution_viewed_at || lockedTasks.has(q.task_id)) {
         localStorage.removeItem(backupKey(q.id))
       } else {
         nextDrafts.set(q.id, backup)
@@ -147,6 +157,15 @@ export default function PlayerHomework() {
       await db().from('submissions').select('*').eq('homework_id', id!).eq('player_id', me),
     ) as Submission[]
     setSubmission(subs[0])
+    if (data.tasks.some((t) => t.target_count)) {
+      setWin(await loadChallengeWindow(id!))
+      const marks = check(
+        await db().from('task_days').select('*').eq('player_id', me).in('task_id', tids),
+      ) as TaskDay[]
+      const byTask = new Map<string, Set<string>>()
+      for (const m of marks) byTask.set(m.task_id, (byTask.get(m.task_id) ?? new Set()).add(m.day))
+      setDays(byTask)
+    }
   }
 
   useEffect(() => {
@@ -155,11 +174,13 @@ export default function PlayerHomework() {
   }, [id])
 
   const locked = (taskId: string) => !!completions.get(taskId)?.solutions_viewed_at
+  /** The question's solution was opened (whole SET or just this question): the answer is final. */
+  const qLocked = (q: Question) => locked(q.task_id) || !!answers.get(q.id)?.solution_viewed_at
 
   /** Write changed answers and completion notes (skipping SETs locked after seeing solutions). */
   const persist = async () => {
     const rows = questions
-      .filter((q) => !locked(q.task_id) && !answers.get(q.id)?.grade && drafts.has(q.id))
+      .filter((q) => !qLocked(q) && !answers.get(q.id)?.grade && drafts.has(q.id))
       .filter((q) => drafts.get(q.id) !== (answers.get(q.id)?.answer ?? ''))
       .map((q) => ({
         question_id: q.id,
@@ -226,6 +247,24 @@ export default function PlayerHomework() {
     if (error) setMsg('שגיאה: ' + error.message)
   }
 
+  // Daily challenge: mark/unmark a day. The task counts as done once the target is reached.
+  const toggleDay = async (t: Task, day: string) => {
+    const cur = new Set(days.get(t.id))
+    const on = !cur.has(day)
+    if (on) cur.add(day)
+    else cur.delete(day)
+    setDays(new Map(days).set(t.id, cur))
+    const { error } = on
+      ? await db().from('task_days').insert({ task_id: t.id, player_id: me, day })
+      : await db().from('task_days').delete().eq('task_id', t.id).eq('player_id', me).eq('day', day)
+    if (error) {
+      setMsg('שגיאה: ' + error.message)
+      return reload()
+    }
+    const reached = cur.size >= (t.target_count ?? 1)
+    if (reached !== !!completions.get(t.id)?.done) await toggleDone(t.id, reached)
+  }
+
   // Opening the solutions saves the player's answers first, then locks that SET for good.
   const revealSolutions = async (t: Task) => {
     if (!confirm(`לראות את הפתרונות של "${t.title}"?\nאחרי זה לא תוכל לשנות את התשובות ב-SET הזה.`)) return
@@ -252,6 +291,24 @@ export default function PlayerHomework() {
     }
   }
 
+  // Per-question SET: save the answer, then open just this question's solution (locks that answer).
+  const revealQuestion = async (q: Question) => {
+    if (!confirm('לראות את הפתרון של השאלה?\nאחרי זה לא תוכל לשנות את התשובה.')) return
+    window.clearTimeout(autoTimer.current) // persist() below saves it; a late autosave would hit the lock
+    setAutoState('')
+    setBusy(true)
+    setMsg(null)
+    try {
+      await persist()
+      check(await db().rpc('reveal_question_solution', { p_question: q.id }))
+      await reload()
+    } catch (e) {
+      setMsg('שגיאה: ' + (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // Self-grade (after the SET's solutions were opened). Saved immediately through a server function.
   const selfGrade = async (q: Question, g: Grade) => {
     Snd[g]()
@@ -267,6 +324,7 @@ export default function PlayerHomework() {
         grade_comment: '',
         graded_at: null,
         self_grade: null,
+        solution_viewed_at: null,
       }
       return new Map(prev).set(q.id, { ...cur, self_grade: g })
     })
@@ -315,6 +373,10 @@ export default function PlayerHomework() {
           qs.map((q) => q.id),
           (qid) => answers.get(qid),
         )
+        // Per-question SET: show questions up to the first one not yet rated; the next appears after rating.
+        const perQuestion = t.kind === 'question_set' && t.reveal_per_question && withSolutions.has(t.id) && !isLocked
+        const firstOpen = perQuestion ? qs.findIndex((q) => !effectiveGrade(answers.get(q.id))) : -1
+        const shownQs = firstOpen === -1 ? qs : qs.slice(0, firstOpen + 1)
         return (
           <div key={t.id} className={isOpen ? 'card section-acc open' : 'card section-acc'}>
             <button type="button" className="acc-head" aria-expanded={isOpen} onClick={() => toggleOpen(t.id)}>
@@ -322,7 +384,11 @@ export default function PlayerHomework() {
               <span className="acc-title">
                 <strong>{t.title}</strong>
                 <span className="muted small">
-                  {t.kind === 'question_set' ? `${answered}/${qs.length} שאלות נענו` : 'מטלה'}
+                  {t.kind === 'question_set'
+                    ? `${answered}/${qs.length} שאלות נענו`
+                    : t.target_count
+                      ? `צ׳אלנג׳ יומי · ${days.get(t.id)?.size ?? 0}/${t.target_count} ימים`
+                      : 'מטלה'}
                   {done ? ' · בוצע' : ''}
                   {isLocked ? ' · 👁 פתרונות' : ''}
                 </span>
@@ -341,9 +407,10 @@ export default function PlayerHomework() {
                   </a>
                 )}
                 {t.kind === 'question_set' &&
-                  qs.map((q, i) => {
+                  shownQs.map((q, i) => {
                     const a = answers.get(q.id)
                     const solution = solutions.get(q.id)
+                    const seen = qLocked(q)
                     return (
                       <div key={q.id} className="question">
                         <h4>שאלה {i + 1}</h4>
@@ -355,7 +422,7 @@ export default function PlayerHomework() {
                           rows={3}
                           placeholder="התשובה שלך…"
                           value={drafts.get(q.id) ?? ''}
-                          disabled={!!a?.grade || isLocked}
+                          disabled={!!a?.grade || seen}
                           onChange={(e) => typeAnswer(q.id, e.target.value)}
                         />
                         {a?.grade && (
@@ -364,13 +431,21 @@ export default function PlayerHomework() {
                             {a.grade_comment && <p className="pre">{a.grade_comment}</p>}
                           </div>
                         )}
+                        {perQuestion && !seen && !a?.grade && (
+                          <div className="reveal-box">
+                            <button className="gold" disabled={busy} onClick={() => revealQuestion(q)}>
+                              👁 הצג פתרון
+                            </button>
+                          </div>
+                        )}
                         {solution && (
-                          <details className="solution-box" open={isLocked}>
+                          <details className="solution-box" open={seen}>
                             <summary>פתרון</summary>
                             <SolutionView s={solution} />
                           </details>
                         )}
-                        {isLocked && !a?.grade && (
+                        {perQuestion && seen && !solution && <p className="muted small">אין פתרון כתוב לשאלה הזו</p>}
+                        {seen && !a?.grade && (
                           <div className="self-grade">
                             {a?.self_grade ? (
                               // Final once given: only the coach/admin can change the rating (by grading).
@@ -397,13 +472,26 @@ export default function PlayerHomework() {
                       </div>
                     )
                   })}
+                {shownQs.length < qs.length && (
+                  <p className="muted small">עוד {qs.length - shownQs.length} שאלות – הבאה תופיע אחרי שתדרג את עצמך</p>
+                )}
+                {t.target_count && win && (
+                  <DayStrip
+                    start={win.start}
+                    end={win.end}
+                    marked={days.get(t.id) ?? new Set()}
+                    target={t.target_count}
+                    onToggle={(d) => toggleDay(t, d)}
+                  />
+                )}
                 <DoneBox
+                  auto={!!t.target_count}
                   c={completions.get(t.id)}
                   locked={isLocked}
                   onToggle={(done) => toggleDone(t.id, done)}
                   onNote={(note) => setCompletion(t.id, { note })}
                 />
-                {t.kind === 'question_set' && withSolutions.has(t.id) && !isLocked && (
+                {t.kind === 'question_set' && withSolutions.has(t.id) && !isLocked && !t.reveal_per_question && (
                   <div className="reveal-box">
                     {done ? (
                       <button className="gold" disabled={busy} onClick={() => revealSolutions(t)}>
@@ -442,11 +530,14 @@ export default function PlayerHomework() {
 }
 
 function DoneBox({
+  auto,
   c,
   locked,
   onToggle,
   onNote,
 }: {
+  /** Done is set by the daily challenge count, so no checkbox. */
+  auto?: boolean
   c: Completion | undefined
   locked: boolean
   onToggle: (done: boolean) => void
@@ -454,16 +545,18 @@ function DoneBox({
 }) {
   return (
     <div className={c?.done ? 'done-box on' : 'done-box'}>
-      <label className="inline">
-        <input
-          type="checkbox"
-          checked={c?.done ?? false}
-          disabled={locked}
-          onChange={(e) => onToggle(e.target.checked)}
-        />
-        ביצעתי את הסעיף
-      </label>
-      {c?.done && c.done_at && <span className="muted small">סומן {fmtDateTime(c.done_at)}</span>}
+      {!auto && (
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={c?.done ?? false}
+            disabled={locked}
+            onChange={(e) => onToggle(e.target.checked)}
+          />
+          ביצעתי את הסעיף
+        </label>
+      )}
+      {!auto && c?.done && c.done_at && <span className="muted small">סומן {fmtDateTime(c.done_at)}</span>}
       <input
         placeholder="הערה (אופציונלי)"
         value={c?.note ?? ''}
