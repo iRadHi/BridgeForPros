@@ -1,0 +1,1967 @@
+[
+ {
+  "key": "05/12_SET1_2",
+  "text": "You lead the queen of spades against South’s three no trump contract, your partner plays the six and South wins with the king. A small club is now led. Since it would be dangerous to duck you go up with the king and continue with the knave of spades, on which East plays the two and South the ace. Another club is now led. How do you plan your defence?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SQ",
+  "hands": {
+   "N": [
+    "754",
+    "A6",
+    "KJ83",
+    "QJ92"
+   ],
+   "W": [
+    "QJT9",
+    "953",
+    "Q4",
+    "AK74"
+   ]
+  },
+  "played": [
+   "SQ",
+   "S4",
+   "S6",
+   "SK",
+   "C3",
+   "CK",
+   "C2",
+   "C5",
+   "SJ",
+   "S5",
+   "S2",
+   "SA",
+   "C8"
+  ]
+ },
+ {
+  "key": "05/12_SET1_3",
+  "text": "West leads the three of spades, your knave wins and South drops the nine. You continue with a second round of spades and South ruffs. Four rounds of trumps are played, your partner showing out on the second round and discarding two spades and a club while three clubs are thrown from dummy. In with the knave of diamonds, how do vou continue?",
+  "contract": "5D",
+  "declarer": "S",
+  "lead": "S3",
+  "hands": {
+   "E": [
+    "AKJ8",
+    "75",
+    "JT52",
+    "KJ2"
+   ],
+   "N": [
+    "Q752",
+    "AQT6",
+    "9",
+    "Q763"
+   ]
+  },
+  "played": [
+   "S3",
+   "S2",
+   "SJ",
+   "S9",
+   "SA",
+   "D3",
+   "S4",
+   "S5",
+   "DA",
+   "D7",
+   "D9",
+   "D2",
+   "DK",
+   "S6",
+   "C3",
+   "D5",
+   "DQ",
+   "ST",
+   "C6",
+   "DT",
+   "D4",
+   "C4",
+   "C7",
+   "DJ"
+  ]
+ },
+ {
+  "key": "05/12_SET1_4",
+  "text": "Your partner leads the two of clubs against South’s four heart contract, the king is played from dummy and your ace wins. How should you continue?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "C2",
+  "hands": {
+   "E": [
+    "J843",
+    "KQ5",
+    "T2",
+    "AJ94"
+   ],
+   "N": [
+    "KT",
+    "JT62",
+    "KJ84",
+    "K73"
+   ]
+  },
+  "played": [
+   "C2",
+   "CK",
+   "CA",
+   "C6"
+  ]
+ },
+ {
+  "key": "05/12_SET1_6",
+  "text": "West leads the four of clubs, you play low from dummy, and East wins with the knave. He continues with the king of clubs, on which West discards the three of spades. When you ruff the next lead of the ace of clubs with the five of hearts, West over-ruffs with the nine and returns the ten of spades to the knave and king. You draw the remaining trumps with the king and ace, East playing the ten and the queen. How should you continue?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "C4",
+  "hands": {
+   "N": [
+    "842",
+    "K82",
+    "AJT7",
+    "Q82"
+   ],
+   "S": [
+    "AK",
+    "AJ765",
+    "Q642",
+    "T7"
+   ]
+  },
+  "played": [
+   "C4",
+   "C2",
+   "CJ",
+   "C7",
+   "CK",
+   "CT",
+   "S3",
+   "C8",
+   "CA",
+   "H5",
+   "H9",
+   "CQ",
+   "ST",
+   "S2",
+   "SJ",
+   "SK",
+   "H6",
+   "H4",
+   "HK",
+   "HT",
+   "H2",
+   "HQ",
+   "HA",
+   "H3"
+  ]
+ },
+ {
+  "key": "05/12_SET1_7",
+  "text": "West leads the ace and another club against your diamond slam. You win the second club with the king and cash the king and queen of diamonds, and the hand becomes a little awkward when East discards a spade on the second round. You cash the knave of clubs, throwing a spade from dummy, and East discards another spade. What now ?",
+  "contract": "6D",
+  "declarer": "S",
+  "lead": "CA",
+  "hands": {
+   "N": [
+    "AQT73",
+    "5",
+    "A8742",
+    "Q5"
+   ],
+   "S": [
+    "6",
+    "AK762",
+    "KQJ5",
+    "KJ2"
+   ]
+  },
+  "played": [
+   "CA",
+   "CQ",
+   "Cx",
+   "C2",
+   "Cx",
+   "C5",
+   "Cx",
+   "CK",
+   "DK",
+   "Dx",
+   "D2",
+   "Dx",
+   "DQ",
+   "Dx",
+   "D4",
+   "Sx",
+   "CJ",
+   "Cx",
+   "S3",
+   "Sx"
+  ]
+ },
+ {
+  "key": "05/12_SET1_8",
+  "text": "West leads the knave of spades which you allow to hold the trick. He continues with the ten of spades and East plays the queen under dummy’s ace. Both defenders follow suit with small cards when you lead the four of hearts to your ace, but West discards a spade when you return the three of hearts to the queen. Your next move is to run the knave of clubs. West produces the queen and returns the three of clubs to dummy’s ten. On the next round East covers the nine of clubs with the king, and you win with the ace as West discards a further spade. What now?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "SJ",
+  "hands": {
+   "N": [
+    "A3",
+    "KQ74",
+    "Q642",
+    "JT9"
+   ],
+   "S": [
+    "72",
+    "AJ93",
+    "KT5",
+    "A764"
+   ]
+  },
+  "played": [
+   "SJ",
+   "S3",
+   "Sx",
+   "S2",
+   "ST",
+   "SA",
+   "SQ",
+   "S7",
+   "H4",
+   "Hx",
+   "HA",
+   "Hx",
+   "H3",
+   "Sx",
+   "HQ",
+   "Hx",
+   "CJ",
+   "Cx",
+   "C4",
+   "CQ",
+   "C3",
+   "CT",
+   "Cx",
+   "C6",
+   "C9",
+   "CK",
+   "CA",
+   "Sx"
+  ]
+ },
+ {
+  "key": "05/12_SET2_1",
+  "text": "On your lead of the five of hearts your partner plays the knave and declarer wins with the king. A diamond is led to dummy’s ace and the eight of clubs is led and run to you. How do you plan the defence?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "H5",
+  "hands": {
+   "N": [
+    "J76",
+    "93",
+    "AKJT2",
+    "T85"
+   ],
+   "W": [
+    "843",
+    "QT854",
+    "Q63",
+    "AQ"
+   ]
+  },
+  "played": [
+   "H5",
+   "H3",
+   "HJ",
+   "HK",
+   "D5",
+   "D3",
+   "DA",
+   "D4",
+   "C8",
+   "C3",
+   "C2",
+   "CQ"
+  ]
+ },
+ {
+  "key": "05/12_SET2_2",
+  "text": "West leads the king of clubs against South’s contract of four spades. You overtake and return the three to partner’s queen and he continues with the ten of clubs, which is ruffed with dummy’s oven How An van dAafend?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "CK",
+  "hands": {
+   "E": [
+    "KJ52",
+    "J65",
+    "T942",
+    "A3"
+   ],
+   "N": [
+    "Q974",
+    "K93",
+    "A876",
+    "J2"
+   ]
+  },
+  "played": [
+   "CK",
+   "C2",
+   "CA",
+   "C4",
+   "C3",
+   "C7",
+   "CQ",
+   "CJ",
+   "CT",
+   "S7"
+  ]
+ },
+ {
+  "key": "05/12_SET2_3",
+  "text": "You lead the six of hearts and dummy’s knave is covered by your partner’s queen which wins the trick. East continues with the ace of hearts, then the two of hearts on which South plays the king. How do you plan the defence?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "H6",
+  "hands": {
+   "N": [
+    "KQ",
+    "J8",
+    "T3",
+    "AJT8752"
+   ],
+   "W": [
+    "9762",
+    "64",
+    "KJ72",
+    "KQ4"
+   ]
+  },
+  "played": [
+   "H6",
+   "HJ",
+   "HQ",
+   "H2",
+   "HA",
+   "H9",
+   "H4",
+   "H8",
+   "H3",
+   "HK"
+  ]
+ },
+ {
+  "key": "05/12_SET2_4",
+  "text": "On your lead of the king of diamonds your partner plays the four and declarer the knave. How do you continue?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "DK",
+  "hands": {
+   "N": [
+    "KJ",
+    "J83",
+    "862",
+    "AQT94"
+   ],
+   "W": [
+    "T63",
+    "K95",
+    "KQT75",
+    "72"
+   ]
+  },
+  "played": [
+   "DK",
+   "D2",
+   "D4",
+   "DJ"
+  ]
+ },
+ {
+  "key": "05/12_SET2_5",
+  "text": "You lead the three of clubs against South’s slam, your partner producing the king and South the ace. Declarer plays off the ace of spades, your partner following with the four, and then leads the six of hearts. How do vou defend?",
+  "contract": "6H",
+  "declarer": "S",
+  "lead": "C3",
+  "hands": {
+   "N": [
+    "KQ983",
+    "K75",
+    "J6",
+    "974"
+   ],
+   "W": [
+    "JT65",
+    "AT2",
+    "32",
+    "QT63"
+   ]
+  },
+  "played": [
+   "C3",
+   "C4",
+   "CK",
+   "CA",
+   "SA",
+   "S5",
+   "S3",
+   "S4",
+   "H6"
+  ]
+ },
+ {
+  "key": "05/12_SET2_6",
+  "text": "West leads the ace of diamonds, and when dummy goes down you are inclined to wish that you were in seven. However, your task is to make twelve tricks in safety. East encourages with the knave of diamonds and you ruff the first trick. How should you continuc?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "DA",
+  "hands": {
+   "N": [
+    "AJT5",
+    "76",
+    "Q96",
+    "KT72"
+   ],
+   "S": [
+    "K98642",
+    "AQ",
+    "",
+    "AQ653"
+   ]
+  },
+  "played": [
+   "DA",
+   "D6",
+   "DJ",
+   "S2"
+  ]
+ },
+ {
+  "key": "05/12_SET2_7",
+  "text": "The opening lead of the queen of clubs takes out your ace. How do you plan the play?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "CQ",
+  "hands": {
+   "N": [
+    "A5",
+    "K63",
+    "AT762",
+    "K84"
+   ],
+   "S": [
+    "KQJT863",
+    "Q7",
+    "QJ5",
+    "A"
+   ]
+  },
+  "played": [
+   "CQ",
+   "C4",
+   "Cx",
+   "CA"
+  ]
+ },
+ {
+  "key": "05/12_SET2_8",
+  "text": "West leads the queen of diamonds and East plays the five under dummy’s king. Both opponents follow suit when you lead the four of spades to your knave, but when you test the hearts at the next trick West startles you by discarding the five of clubs. You win with the ace and hastily draw the last trump by leading the king of spades to your ace, West throwing the seven of diamonds. On the ace of diamonds you throw a heart from the table, and East also discards a heart. How should you continue?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "DQ",
+  "hands": {
+   "N": [
+    "KQ74",
+    "AQ9653",
+    "K",
+    "K7"
+   ],
+   "S": [
+    "AJ9865",
+    "8",
+    "AT843",
+    "T"
+   ]
+  },
+  "played": [
+   "DQ",
+   "DK",
+   "D5",
+   "D3",
+   "S4",
+   "Sx",
+   "SJ",
+   "Sx",
+   "H8",
+   "C5",
+   "HA",
+   "Hx",
+   "SK",
+   "Sx",
+   "SA",
+   "D7",
+   "DA",
+   "Dx",
+   "H3",
+   "Hx"
+  ]
+ },
+ {
+  "key": "05/12_SET3_1",
+  "text": "You reach 6♠ after West has shown hearts and clubs with an Unusual Notrump overcall. You win the ♥Q lead with the ♥K. When you run the ♠J, East plays the ♠3 and West the ♠7. How will you continue?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "HQ",
+  "hands": {
+   "N": [
+    "JT92",
+    "K65",
+    "AKQ4",
+    "AQ"
+   ],
+   "S": [
+    "AQ54",
+    "A3",
+    "9653",
+    "843"
+   ]
+  },
+  "played": [
+   "HQ",
+   "HK",
+   "H2",
+   "H3",
+   "SJ",
+   "S3",
+   "S4",
+   "S7"
+  ]
+ },
+ {
+  "key": "05/12_SET3_2",
+  "text": "North begins with a transfer bid of 3♦ and West kcads out the king, ace and queen of spades against your eventual game in hearts. You ruff the third round with the ♥9, East following suit, and run the ♥Q successfully. When you lead low to your ¥8, West shows out. How will you continuc?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "SK",
+  "hands": {
+   "N": [
+    "J4",
+    "QJT93",
+    "K54",
+    "K72"
+   ],
+   "S": [
+    "976",
+    "A85",
+    "AQ3",
+    "AJ53"
+   ]
+  },
+  "played": [
+   "SK",
+   "S4",
+   "S3",
+   "S6",
+   "SA",
+   "SJ",
+   "S5",
+   "S7",
+   "SQ",
+   "H9",
+   "S8",
+   "S9",
+   "HQ",
+   "H2",
+   "H5",
+   "H4",
+   "H3",
+   "H6",
+   "H8"
+  ]
+ },
+ {
+  "key": "12/12_SET1_1",
+  "text": "Your contract is three no trumps and the opening lead a small heart. How would you plan the play?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "",
+  "hands": {
+   "N": [
+    "73",
+    "K8",
+    "Q82",
+    "KJ6542"
+   ],
+   "S": [
+    "AKQ6",
+    "A7",
+    "AJ965",
+    "Q8"
+   ]
+  },
+  "played": [
+   "Hx"
+  ]
+ },
+ {
+  "key": "12/12_SET1_4",
+  "text": "West leads, the ♠ Q to dummy’s ♠ K. Declarer plays the ♥ Q. What card should East play?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SQ",
+  "hands": {
+   "E": [
+    "76",
+    "K83",
+    "J976",
+    "J965"
+   ],
+   "N": [
+    "AK",
+    "QJT97",
+    "KQT",
+    "AT2"
+   ]
+  },
+  "played": [
+   "SQ",
+   "SK",
+   "Sx",
+   "Sx",
+   "HQ"
+  ]
+ },
+ {
+  "key": "12/12_SET1_5",
+  "text": "West leads the ♠ Q to dummy’s ace. Declarer calls for the ♦ 8. Which card should East play?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SQ",
+  "hands": {
+   "E": [
+    "76",
+    "J953",
+    "K97",
+    "QT76"
+   ],
+   "N": [
+    "A",
+    "AKT87",
+    "85",
+    "AJ982"
+   ]
+  },
+  "played": [
+   "SQ",
+   "SA",
+   "S6",
+   "S2",
+   "D8"
+  ]
+ },
+ {
+  "key": "12/12_SET1_6",
+  "text": "West leads the ♠ K, which holds, then the ♠ 8 to dummy’s ace. Declarer crosses to his hand with a diamond to the king and Which card should West play?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SK",
+  "hands": {
+   "N": [
+    "A4",
+    "QT7",
+    "53",
+    "AJT653"
+   ],
+   "W": [
+    "KQT8",
+    "9852",
+    "T76",
+    "K7"
+   ]
+  },
+  "played": [
+   "SK",
+   "S4",
+   "Sx",
+   "Sx",
+   "S8",
+   "SA",
+   "Sx",
+   "Sx",
+   "D3",
+   "Dx",
+   "DK",
+   "D6",
+   "Cx"
+  ]
+ },
+ {
+  "key": "12/12_SET1_7",
+  "text": "After the above confident, if not very scientific, bidding you lead the king of diamonds against South’s grand slam. A spade is thrown from dummy, your partner plays the three and the declarer the ace. South cashes the ace of hearts and continues with the queen and knave. You can spare the five and the nine of diamonds on the second and third round of hearts, but when the declarer leads a fourth heart to dummy’s king you are really under pressure in three suits. After some thought you decide to play for partner to have a club stopper and you discard the ten of clubs. Your partner follows to the fourth round of hearts and the declarer eyes your discard with interest. Presently he plays the king of clubs from the table and continues with a small club to his ace. Your worst fears are now realized, for declarer produces the one card you hoped he did not possess—the nine of clubs. What do you discard on this trick?",
+  "contract": "7N",
+  "declarer": "S",
+  "lead": "DK",
+  "hands": {
+   "N": [
+    "AKQJ865",
+    "K963",
+    "",
+    "K4"
+   ],
+   "W": [
+    "T9732",
+    "8",
+    "KQ95",
+    "QJT"
+   ]
+  },
+  "played": [
+   "DK",
+   "S5",
+   "D3",
+   "DA",
+   "HA",
+   "H8",
+   "H3",
+   "H4",
+   "HQ",
+   "D5",
+   "H6",
+   "H5",
+   "HJ",
+   "D9",
+   "H9",
+   "H7",
+   "H2",
+   "CT",
+   "HK",
+   "HT",
+   "CK",
+   "C2",
+   "C3",
+   "CJ",
+   "C4",
+   "C5",
+   "CA",
+   "CQ",
+   "C9"
+  ]
+ },
+ {
+  "key": "12/12_SET1_8",
+  "text": "You are partnered by a stranger, of whose methods you know very little. He leads the three of hearts against South’s three no trump contract and your queen is taken by South’s king. The declarer cashes the ace and king of clubs, your partner playing the two and five, and then leads the king of spades. What do you do?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "H3",
+  "hands": {
+   "E": [
+    "A82",
+    "Q74",
+    "QT975",
+    "93"
+   ],
+   "N": [
+    "Q73",
+    "96",
+    "J43",
+    "QJT76"
+   ]
+  },
+  "played": [
+   "H3",
+   "H6",
+   "HQ",
+   "HK",
+   "CA",
+   "C2",
+   "C6",
+   "C3",
+   "CK",
+   "C5",
+   "C7",
+   "C9",
+   "SK"
+  ]
+ },
+ {
+  "key": "12/12_SET2_1",
+  "text": "~Your partner's lead of the knave of spades is covered by the queen, king and ace. The declarer leads a diamond and finesses dummy’s ten to your king. How do you continue?",
+  "contract": "6H",
+  "declarer": "S",
+  "lead": "SJ",
+  "hands": {
+   "E": [
+    "K8742",
+    "76",
+    "K62",
+    "T54"
+   ],
+   "N": [
+    "Q5",
+    "T93",
+    "AQJT4",
+    "KQ8"
+   ]
+  },
+  "played": [
+   "SJ",
+   "SQ",
+   "SK",
+   "SA",
+   "D3",
+   "D5",
+   "DT",
+   "DK"
+  ]
+ },
+ {
+  "key": "12/12_SET2_2",
+  "text": "You make a dubious opening lead of the ace of spades against South’s three no trump contract. After examining dummy you switch to the two of hearts, on which partner plays the ten and declarer the ace. South plays a further spade which you win with the king, East following. How do you continue?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SA",
+  "hands": {
+   "N": [
+    "J3",
+    "765",
+    "AQJT64",
+    "K8"
+   ],
+   "W": [
+    "AK984",
+    "K942",
+    "83",
+    "T5"
+   ]
+  },
+  "played": [
+   "SA",
+   "S3",
+   "S2",
+   "S6",
+   "H2",
+   "H5",
+   "HT",
+   "HA",
+   "S7",
+   "SK",
+   "SJ",
+   "S5"
+  ]
+ },
+ {
+  "key": "12/12_SET2_3",
+  "text": "West leads the ♠ K to dummy’s ♠ A. Declarer crosses to his hand with a diamond to the king and Which card should West play?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SK",
+  "hands": {
+   "N": [
+    "A",
+    "QJ72",
+    "53",
+    "AJT653"
+   ],
+   "W": [
+    "KQJ92",
+    "853",
+    "T76",
+    "K7"
+   ]
+  },
+  "played": [
+   "SK",
+   "SA",
+   "Sx",
+   "Sx",
+   "D3",
+   "Dx",
+   "DK",
+   "D6",
+   "Cx"
+  ]
+ },
+ {
+  "key": "12/12_SET2_4",
+  "text": "West leads the ♠ 8 to East’s queen and South’s ace. Declarer plays a club to dummy’s queen and continues with the ♦J. Which card should East play?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "S8",
+  "hands": {
+   "E": [
+    "KQT653",
+    "KJ",
+    "A82",
+    "76"
+   ],
+   "N": [
+    "974",
+    "A7",
+    "JT",
+    "AQJ932"
+   ]
+  },
+  "played": [
+   "S8",
+   "S4",
+   "SQ",
+   "SA",
+   "C4",
+   "C8",
+   "CQ",
+   "C6",
+   "DJ"
+  ]
+ },
+ {
+  "key": "12/12_SET2_5",
+  "text": "West leads the ♥ 4. Declarer wins with the ♥ 10, and plays a diamond to West's king. What should West lead at trick three ?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "H4",
+  "hands": {
+   "N": [
+    "AJ9",
+    "96",
+    "QJT863",
+    "KJ"
+   ],
+   "W": [
+    "KQ32",
+    "QJ84",
+    "AK",
+    "543"
+   ]
+  },
+  "played": [
+   "H4",
+   "H6",
+   "H2",
+   "HT",
+   "D2",
+   "DK",
+   "D3",
+   "D5"
+  ]
+ },
+ {
+  "key": "12/12_SET2_7",
+  "text": "West leads the ace and another diamond. How do you play?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "DA",
+  "hands": {
+   "N": [
+    "AJ",
+    "QT",
+    "KT4",
+    "AK8763"
+   ],
+   "S": [
+    "T643",
+    "KJ9874",
+    "6",
+    "52"
+   ]
+  },
+  "played": [
+   "DA",
+   "D4",
+   "Dx",
+   "D6",
+   "Dx"
+  ]
+ },
+ {
+  "key": "12/12_SET2_8",
+  "text": "West leads the ace of hearts against your four spade contract and East plays the two. West now switches to the knave of diamonds. How do you play?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "HA",
+  "hands": {
+   "N": [
+    "Q943",
+    "9763",
+    "K72",
+    "52"
+   ],
+   "S": [
+    "AT8652",
+    "4",
+    "A64",
+    "AQ8"
+   ]
+  },
+  "played": [
+   "HA",
+   "H3",
+   "H2",
+   "H4",
+   "DJ"
+  ]
+ },
+ {
+  "key": "12/12_SET3_1",
+  "text": "West leads the king of hearts against your four spade contract. Having been trained to avoid hasty play, you give the matter some thought before playing low from both hands. West now switches to the four of diamonds. How do you play?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "HK",
+  "hands": {
+   "N": [
+    "K84",
+    "73",
+    "AJT82",
+    "A65"
+   ],
+   "S": [
+    "A9752",
+    "A85",
+    "73",
+    "KJ8"
+   ]
+  },
+  "played": [
+   "HK",
+   "H3",
+   "Hx",
+   "H5",
+   "D4"
+  ]
+ },
+ {
+  "key": "12/12_SET3_3",
+  "text": "Against your small slam West leads the two of clubs. You play the four from dummy, East covers with the five and your nine wins. How should you continue?",
+  "contract": "6C",
+  "declarer": "S",
+  "lead": "C2",
+  "hands": {
+   "N": [
+    "5",
+    "AQ2",
+    "AQ8753",
+    "864"
+   ],
+   "S": [
+    "Q943",
+    "K6",
+    "4",
+    "AKQJ93"
+   ]
+  },
+  "played": [
+   "C2",
+   "C4",
+   "C5",
+   "C9"
+  ]
+ },
+ {
+  "key": "12/12_SET3_4",
+  "text": "Je Pass 4 ♥ Pass West leads a trump. East follows. Plan the play.",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "",
+  "hands": {
+   "N": [
+    "KJ96",
+    "AKJ",
+    "AQ32",
+    "Q4"
+   ],
+   "S": [
+    "AQT852",
+    "862",
+    "94",
+    "AK"
+   ]
+  },
+  "played": [
+   "S3"
+  ]
+ },
+ {
+  "key": "12/12_SET3_6",
+  "text": "West leads the ♠ A, then the ♠ 6. Declarer wins in dummy and leads the ♥ 8. Which card should East play?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "SA",
+  "hands": {
+   "E": [
+    "432",
+    "KJT6",
+    "98",
+    "AQT8"
+   ],
+   "N": [
+    "KT8",
+    "8",
+    "Q75",
+    "KJ7632"
+   ]
+  },
+  "played": [
+   "SA",
+   "S8",
+   "S2",
+   "S5",
+   "S6",
+   "SK",
+   "S3",
+   "S7",
+   "H8"
+  ]
+ },
+ {
+  "key": "12/12_SET3_7",
+  "text": "You lead the queen of hearts against South’s four spade contract. The ace is played from dummy, your partner following with the six and declarer with the seven. Dummy’s ten of spades is now run to your queen. How do you continue?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "HQ",
+  "hands": {
+   "N": [
+    "T972",
+    "A2",
+    "KQ94",
+    "AJ3"
+   ],
+   "W": [
+    "KQ6",
+    "QJT5",
+    "T3",
+    "QT52"
+   ]
+  },
+  "played": [
+   "HQ",
+   "HA",
+   "H6",
+   "H7",
+   "ST",
+   "S4",
+   "S3",
+   "SQ"
+  ]
+ },
+ {
+  "key": "12/12_SET3_8",
+  "text": "— — Dbl. All pass After the above contentious auction you lead the two of hearts against South’s doubled contract of five spades. Your partner plays the ten and South ruffs with the three of spades. Declarer now makes you blink by leading the five of spades from his hand. It requires no deep analysis to play your knave, and your partner follows suit with the six. How should you continue?",
+  "contract": "5SX",
+  "declarer": "S",
+  "lead": "H2",
+  "hands": {
+   "N": [
+    "T872",
+    "Q63",
+    "K75",
+    "K64"
+   ],
+   "W": [
+    "QJ4",
+    "K952",
+    "T4",
+    "T972"
+   ]
+  },
+  "played": [
+   "H2",
+   "H3",
+   "HT",
+   "S3",
+   "S5",
+   "SJ",
+   "S2",
+   "S6"
+  ]
+ },
+ {
+  "key": "21/11_SET3_1",
+  "text": "You win the ♣Q lead with the ♠A. When you play the ace of trumps, West shows out, discarding a spade. Your partner is looking worried, but perhaps you can bring a smile to his face.",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "SQ",
+  "hands": {
+   "N": [
+    "A8",
+    "AK74",
+    "K73",
+    "A652"
+   ],
+   "S": [
+    "972",
+    "T653",
+    "AQ2",
+    "K97"
+   ]
+  },
+  "played": [
+   "SQ",
+   "SA",
+   "S3",
+   "S2",
+   "HA",
+   "H2",
+   "H3",
+   "S5"
+  ]
+ },
+ {
+  "key": "21/11_SET3_3",
+  "text": "West keads the ♣10. You win with the ♣A and play the ♠A, East discarding a heart. How will you continue?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "CT",
+  "hands": {
+   "N": [
+    "9853",
+    "KT2",
+    "A754",
+    "62"
+   ],
+   "S": [
+    "AKJ62",
+    "A43",
+    "K6",
+    "AK8"
+   ]
+  },
+  "played": [
+   "CT",
+   "C2",
+   "C3",
+   "CA",
+   "SA",
+   "S4",
+   "S3",
+   "H5"
+  ]
+ },
+ {
+  "key": "21/11_SET3_4",
+  "text": "You win the ♦K lead and play a trump to the ace, West discarding a heart. How will you continue?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "DK",
+  "hands": {
+   "N": [
+    "5",
+    "AT932",
+    "A64",
+    "K842"
+   ],
+   "S": [
+    "AKQ8743",
+    "5",
+    "832",
+    "A5"
+   ]
+  },
+  "played": [
+   "DK",
+   "DA",
+   "D7",
+   "D2",
+   "S5",
+   "S2",
+   "SA",
+   "H4"
+  ]
+ },
+ {
+  "key": "28/11_SET1_1",
+  "text": "You lead the ace of diamonds against South’s four spade contract, your partner following with the two and declarer with the three. It doesn’t look as though you can put partner in to give you a club ruff, so you continue with two further rounds of diamonds, dummy ruffing the third round while partner and declarer follow suit. South now enters his hand with the queen of clubs and leads the five of spades. How do you plan the defence?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "DA",
+  "hands": {
+   "N": [
+    "J83",
+    "QJT",
+    "84",
+    "AKJT2"
+   ],
+   "W": [
+    "QT94",
+    "K87",
+    "AKQ95",
+    "3"
+   ]
+  },
+  "played": [
+   "DA",
+   "D4",
+   "D2",
+   "D3",
+   "DK",
+   "D8",
+   "D6",
+   "D7",
+   "DQ",
+   "S3",
+   "DT",
+   "DJ",
+   "C2",
+   "C4",
+   "CQ",
+   "C3",
+   "S5"
+  ]
+ },
+ {
+  "key": "28/11_SET1_2",
+  "text": "West leads the two of spades against South's five club contract. You win the ace and continue with a second spade, which declarer ruffs. A trump is played to the king, dummy’s third spade is ruffed and a second round of trumps won by South’s ace, your partner discarding the king of spades. Declarer now leads the queen of diamonds and runs it to your king. How do you continue?",
+  "contract": "5C",
+  "declarer": "S",
+  "lead": "S2",
+  "hands": {
+   "E": [
+    "AQT73",
+    "K62",
+    "KJ7",
+    "53"
+   ],
+   "N": [
+    "965",
+    "A3",
+    "AT94",
+    "KJ92"
+   ]
+  },
+  "played": [
+   "S2",
+   "S5",
+   "SA",
+   "S4",
+   "S3",
+   "C4",
+   "S8",
+   "S6",
+   "C7",
+   "C6",
+   "CK",
+   "C3",
+   "S9",
+   "S7",
+   "C8",
+   "SJ",
+   "CA",
+   "SK",
+   "C2",
+   "C5",
+   "DQ",
+   "D3",
+   "D4",
+   "DK"
+  ]
+ },
+ {
+  "key": "28/11_SET1_3",
+  "text": "With no very attractive lead against South’s three no trump contract, you try the knave of spades. The two is played from dummy, partner plays the three and the declarer wins with the king. South now leads the three of hearts. How do you plan the defence?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SJ",
+  "hands": {
+   "N": [
+    "AQ72",
+    "JT4",
+    "J87",
+    "AQ3"
+   ],
+   "W": [
+    "JT6",
+    "A82",
+    "Q52",
+    "J974"
+   ]
+  },
+  "played": [
+   "SJ"
+  ]
+ },
+ {
+  "key": "28/11_SET1_4",
+  "text": "West leads the two of spades, the king is played from dummy and your ace wins. How do you plan the defence?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "S2",
+  "hands": {
+   "E": [
+    "AQ84",
+    "A2",
+    "KQ7",
+    "9652"
+   ],
+   "N": [
+    "K6",
+    "85",
+    "A954",
+    "KJT73"
+   ]
+  },
+  "played": [
+   "S2",
+   "SK",
+   "SA",
+   "S3"
+  ]
+ },
+ {
+  "key": "28/11_SET1_5",
+  "text": "Dbl. All pass Annoyed at being outbid on your big hand, you double South’s four spade call and lead the ace of clubs. When you see dummy you begin to regret your double. On the first trick your partner plays the eight and declarer the knave. How do you plan the defence?",
+  "contract": "4SX",
+  "declarer": "S",
+  "lead": "CA",
+  "hands": {
+   "N": [
+    "T9873",
+    "75",
+    "3",
+    "T9652"
+   ],
+   "W": [
+    "AJ",
+    "AQJ64",
+    "5",
+    "AKQ73"
+   ]
+  },
+  "played": [
+   "CA",
+   "C2",
+   "C8",
+   "CJ"
+  ]
+ },
+ {
+  "key": "28/11_SET1_6",
+  "text": "West leads the queen of clubs, and as dummy goes down it occurs to you that East must be a bit of a joker. Both opponents follow suit when you lead a spade to the knave at trick two. On the ten of clubs West discards the seven of diamonds. You ruff in dummy and draw three more rounds of trumps, East discarding three clubs and dummy a diamond. West throws the nine of diamonds on the king of clubs, and you let go another diamond from the table. You continue with the ace of hearts and a heart to the king, East playing the ten on the second round. What now?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "CQ",
+  "hands": {
+   "N": [
+    "K987",
+    "KQ93",
+    "8643",
+    "A"
+   ],
+   "S": [
+    "AQJ5",
+    "A75",
+    "AQ5",
+    "KT9"
+   ]
+  },
+  "played": [
+   "CQ",
+   "CA",
+   "C2",
+   "C9",
+   "S7",
+   "S2",
+   "SJ",
+   "S3",
+   "CT",
+   "D7",
+   "S8",
+   "C3",
+   "SK",
+   "C4",
+   "S5",
+   "S4",
+   "S9",
+   "C5",
+   "SQ",
+   "S6",
+   "SA",
+   "ST",
+   "D3",
+   "C7",
+   "CK",
+   "D9",
+   "D4",
+   "C8",
+   "HA",
+   "H2",
+   "H3",
+   "H4",
+   "H5",
+   "H6",
+   "HK",
+   "HT"
+  ]
+ },
+ {
+  "key": "28/11_SET1_7",
+  "text": "West leads the knave of spades, and when you play low from dummy East produces the king. He returns the ten of clubs and West captures your king with the ace. West tries a third suit (a little late) when he switches to the ten of hearts. Dummy’s knave is captured by the queen, and East returns the nine of clubs to your queen. West discards a spade on the second round of clubs, and when you cash the queen of spades East discards a club. What next?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "SJ",
+  "hands": {
+   "N": [
+    "A82",
+    "AJ5",
+    "KT74",
+    "652"
+   ],
+   "S": [
+    "Q74",
+    "863",
+    "AQ3",
+    "KQJ4"
+   ]
+  },
+  "played": [
+   "SJ",
+   "S2",
+   "SK",
+   "S4",
+   "CT",
+   "CK",
+   "CA",
+   "C2",
+   "HT",
+   "HJ",
+   "HQ",
+   "H3",
+   "C9",
+   "CQ",
+   "Sx",
+   "C5",
+   "SQ",
+   "Sx",
+   "S8",
+   "Cx"
+  ]
+ },
+ {
+  "key": "28/11_SET1_8",
+  "text": "West leads the ten of spades and you can count twelve tricks if both minor suits behave well. You win in dummy with the ace and run the queen of diamonds, which holds the trick. You continue with a diamond to your nine, and your ace fells the king on the third round, West discarding a spade. Both opponents follow with small cards when you lead a heart to the ace. What is the next move?",
+  "contract": "6N",
+  "declarer": "S",
+  "lead": "ST",
+  "hands": {
+   "N": [
+    "A5",
+    "AK4",
+    "QJ53",
+    "K732"
+   ],
+   "S": [
+    "KJ",
+    "J73",
+    "AT96",
+    "AQ95"
+   ]
+  },
+  "played": [
+   "ST",
+   "SA",
+   "Sx",
+   "SJ",
+   "DQ",
+   "Dx",
+   "D6",
+   "Dx",
+   "D3",
+   "Dx",
+   "D9",
+   "Dx",
+   "DA",
+   "Sx",
+   "D5",
+   "DK",
+   "H3",
+   "Hx",
+   "HA",
+   "Hx"
+  ]
+ },
+ {
+  "key": "28/11_SET2_1",
+  "text": "West leads the knave of clubs against South's four heart contract and you get off to a faultless start by winning with the ace. How should you continue?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "CJ",
+  "hands": {
+   "E": [
+    "A873",
+    "K72",
+    "T8764",
+    "A"
+   ],
+   "N": [
+    "K965",
+    "AJ4",
+    "KQJ3",
+    "86"
+   ]
+  },
+  "played": [
+   "CJ",
+   "C6",
+   "CA",
+   "C3"
+  ]
+ },
+ {
+  "key": "28/11_SET2_3",
+  "text": "Against South’s four spade contract you lead the queen of clubs, which is allowed to hold the trick. You continue with the knave and then the ten of clubs and declarer ruffs the third round. The ace of spades is cashed and a small spade led to dummy’s queen, your partner following suit. The queen of diamonds is covered by the king and ace, the knave of diamonds cashed and a diamond ruffed in dummy, South scowling when you show out. The king of clubs is covered by partner's ace and ruffed by declarer, who now leads the eight of hearts. How do you play to this trick?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "CQ",
+  "hands": {
+   "N": [
+    "QT93",
+    "943",
+    "Q7",
+    "K872"
+   ],
+   "W": [
+    "62",
+    "KJT762",
+    "93",
+    "QJT"
+   ]
+  },
+  "played": [
+   "CQ",
+   "C2",
+   "C3",
+   "C4",
+   "CJ",
+   "C7",
+   "C6",
+   "C5",
+   "CT",
+   "C8",
+   "C9",
+   "S4",
+   "SA",
+   "S2",
+   "S3",
+   "S5",
+   "S7",
+   "S6",
+   "SQ",
+   "S8",
+   "DQ",
+   "DK",
+   "DA",
+   "D3",
+   "DJ",
+   "D9",
+   "D7",
+   "D2",
+   "D4",
+   "H2",
+   "S9",
+   "D5",
+   "CK",
+   "CA",
+   "SJ",
+   "H6",
+   "H8"
+  ]
+ },
+ {
+  "key": "28/11_SET2_4",
+  "text": "You lead the three of clubs against South's three no trump contract. East wins with the ace and returns the six, South playing the four and the knave. How do you plan the defence?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "C3",
+  "hands": {
+   "N": [
+    "KQT4",
+    "AQ3",
+    "965",
+    "T97"
+   ],
+   "W": [
+    "A75",
+    "J97",
+    "82",
+    "K8532"
+   ]
+  },
+  "played": [
+   "C3",
+   "C7",
+   "CA",
+   "C4",
+   "C6",
+   "CJ"
+  ]
+ },
+ {
+  "key": "28/11_SET2_5",
+  "text": "You lead the two of spades against South’s four heart contract and your partner wins with the ace. He returns the eight of diamonds, South plays small and your queen wins. You cash the ace of diamonds on which East plays the nine and South the king. Then you exit with a spade to declarer’s king. South now plays off the ace and king of clubs and continues with the two of clubs. How do you play?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "S2",
+  "hands": {
+   "N": [
+    "QT6",
+    "KT74",
+    "J763",
+    "54"
+   ],
+   "W": [
+    "J952",
+    "8",
+    "AQT4",
+    "QT83"
+   ]
+  },
+  "played": [
+   "S2",
+   "S6",
+   "SA",
+   "S3",
+   "D8",
+   "D5",
+   "DQ",
+   "D3",
+   "DA",
+   "D6",
+   "D9",
+   "DK",
+   "S5",
+   "ST",
+   "S4",
+   "SK",
+   "CA",
+   "C3",
+   "C4",
+   "C6",
+   "CK",
+   "C8",
+   "C5",
+   "C7",
+   "C2"
+  ]
+ },
+ {
+  "key": "28/11_SET2_6",
+  "text": "South’s 3 NT was a bold venture to obtain a good score in a pairs event. West led the ♥J, East discarding a diamond. South won with the king and finessed the 4 J, losing to the queen. East played off ace, king and jack of diamonds. The clubs broke, but South could take only three hearts, one diamond and four clubs before losing the lead to East, who still had the ♠ A and a winning diamond. The defence made two spades and three diamonds. ‘I could have doubled 3 ♦’ said South, ‘but I thought we might score well in 3 NT.” ““There were eight tricks on top,”’ said North, ‘with the ♣J coming down. You should have been able to manage a ninth, especially as you knew early that West was void of diamonds and East of hearts.”",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "HJ",
+  "hands": {
+   "N": [
+    "KT876",
+    "A2",
+    "T3",
+    "KT96"
+   ],
+   "S": [
+    "J2",
+    "KQ65",
+    "Q875",
+    "AQ4"
+   ]
+  },
+  "played": [
+   "HJ",
+   "H2",
+   "D2",
+   "HK"
+  ]
+ },
+ {
+  "key": "28/11_SET2_7",
+  "text": "1 Pass 1 NT Pass 6♠ Pass Pass Double Pass Pass Pass North - South were playing a weak notrump throughout and North's rebid of 1 NT was in the 15-16 range. West led a low club and dummy’s 10 was ruffed by East, who returned a trump. All followed to a second round of trumps, so there was a spade left in dummy for the fifth club. The declarer tried to establish an extra heart trick, playing West for J x x, but this failed and in the end he had to lose a diamond. ‘Unlucky, but I don’t think you gave it the best play,’ said North. ‘East was likely to hold a void in clubs and strength in both red suits, wasn’t he? If you take that into consideration you have a chance. In fact, you can make it.\"’",
+  "contract": "6SX",
+  "declarer": "S",
+  "lead": "C5",
+  "hands": {
+   "N": [
+    "KT2",
+    "AQT5",
+    "QT76",
+    "AT"
+   ],
+   "S": [
+    "AQJ98",
+    "2",
+    "A9",
+    "KQ983"
+   ]
+  },
+  "played": [
+   "C2",
+   "CT",
+   "S5",
+   "C3",
+   "S6"
+  ]
+ },
+ {
+  "key": "28/11_SET2_8",
+  "text": "Playing in a pairs event, North took the view that the save in 5 ♦ was unlikely to cost more than 300. However, West led the ♠ A and East played the queen, inviting a switch to hearts. West led a heart at trick two and South went up with the ace. East won the first diamond, cashed the ♥K, led a club to the ace and ruffed a club. That was 500 to the defence and a poor result for North - South. demanded South, who felt that on this occasion he was blameless. ‘One has to do that sort of thing sometimes in pairs play,’’ North replied. ‘“You might possibly have saved a trick.”’",
+  "contract": "5DX",
+  "declarer": "S",
+  "lead": "SA",
+  "hands": {
+   "N": [
+    "2",
+    "A3",
+    "K987",
+    "KQJT76"
+   ],
+   "S": [
+    "54",
+    "Q876",
+    "QJT65",
+    "52"
+   ]
+  },
+  "played": [
+   "SA",
+   "S2",
+   "SQ",
+   "S4",
+   "H4",
+   "HA",
+   "H2",
+   "H6"
+  ]
+ },
+ {
+  "key": "28/11_SET3_1",
+  "text": "West wins the first trick with the queen of hearts and, annoyingly, switches to a trump. You win in hand and lead the two of clubs, but East wins with the king and returns a second trump to dummy’s king. West follows suit with the two when you ruff a heart, but he discards a diamond on the third round of trumns How <should vou continue?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "",
+  "hands": {
+   "N": [
+    "K5",
+    "J763",
+    "AJ862",
+    "93"
+   ],
+   "S": [
+    "AQJT98",
+    "4",
+    "K3",
+    "AT72"
+   ]
+  },
+  "played": [
+   "HQ",
+   "H3",
+   "Hx",
+   "H4",
+   "Sx",
+   "S5",
+   "Sx",
+   "ST",
+   "C2",
+   "Cx",
+   "C3",
+   "CK",
+   "Sx",
+   "S8",
+   "Sx",
+   "SK",
+   "H6",
+   "Hx",
+   "S9",
+   "H2",
+   "SQ",
+   "Dx",
+   "D2",
+   "Sx"
+  ]
+ },
+ {
+  "key": "28/11_SET3_2",
+  "text": "West leads the knave of diamonds to his partner’s ace. East returns the queen of diamonds and West follows with the two. Both opponents follow to the ace and king of trumps, and East discards a diamond when you lead the seven of trumps to your ten. How should you continue ?",
+  "contract": "6H",
+  "declarer": "S",
+  "lead": "DJ",
+  "hands": {
+   "N": [
+    "AQ",
+    "AKQ7",
+    "64",
+    "AKJT7"
+   ],
+   "S": [
+    "KT952",
+    "JT86",
+    "K7",
+    "54"
+   ]
+  },
+  "played": [
+   "DJ",
+   "D4",
+   "DA",
+   "D7",
+   "DQ",
+   "DK",
+   "D2",
+   "D6",
+   "H6",
+   "Hx",
+   "HA",
+   "Hx",
+   "HK",
+   "Hx",
+   "H8",
+   "Hx",
+   "H7",
+   "Dx",
+   "HT",
+   "Hx"
+  ]
+ },
+ {
+  "key": "28/11_SET3_3",
+  "text": "West leads the four of clubs, you play low from dummy, and East wins with the knave. He continues with the king of clubs, on which West discards the three of spades. When you ruff the next lead of the ace of clubs with the five of hearts, West over-ruffs with the nine and returns the ten of spades to the knave and king. You draw the remaining trumps with the king and ace, East playing the ten and the queen. How should you continue?",
+  "contract": "4H",
+  "declarer": "S",
+  "lead": "C4",
+  "hands": {
+   "N": [
+    "842",
+    "K82",
+    "AJT7",
+    "Q82"
+   ],
+   "S": [
+    "AK",
+    "AJ765",
+    "Q642",
+    "T7"
+   ]
+  },
+  "played": [
+   "C4",
+   "C2",
+   "CJ",
+   "C7",
+   "CK",
+   "CT",
+   "S3",
+   "C8",
+   "CA",
+   "H5",
+   "H9",
+   "CQ",
+   "ST",
+   "S2",
+   "SJ",
+   "SK",
+   "H6",
+   "H4",
+   "HK",
+   "HT",
+   "H2",
+   "HQ",
+   "HA",
+   "H3"
+  ]
+ }
+]

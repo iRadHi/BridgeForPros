@@ -17,6 +17,8 @@ import {
   type Seat,
   type Vul,
 } from '../lib/board'
+import { completeDeal, playablePrefix } from '../lib/play'
+import { readPlay } from '../lib/playText'
 
 const showRaw = (h: string) => h.replace(/T/g, '10')
 
@@ -30,6 +32,23 @@ interface Draft {
   declarer: Seat | ''
   lead: string
   text: string
+  /** The question's position: cards already played, from the lead ("HQ H3 Hx H4"). */
+  played: string
+}
+
+/** 'HT' → '♥10', 'Hx' → '♥x'. */
+const showCard = (c: string) => (c[1] === 'x' ? showLead(c[0] + '2').slice(0, -1) + 'x' : showLead(c))
+
+/** "♥Q h3 Hx 10H" → cards, or the first word that isn't one. */
+function parsePlayed(s: string): { cards: string[]; bad: string | null } {
+  const cards: string[] = []
+  for (const w of s.split(/[\s,]+/).filter(Boolean)) {
+    const small = /^([CDHS♣♦♥♠])x$/i.exec(w)
+    const c = small ? parseLead(small[1] + '2')?.[0] + 'x' : parseLead(w)
+    if (!c) return { cards, bad: w }
+    cards.push(c)
+  }
+  return { cards, bad: null }
 }
 
 const toDraft = (b: Board): Draft => ({
@@ -41,6 +60,7 @@ const toDraft = (b: Board): Draft => ({
   declarer: b.declarer ?? '',
   lead: showLead(b.lead),
   text: b.text,
+  played: (b.played ?? []).map(showCard).join(' '),
 })
 
 /** Draft → board, or the errors that stop it. */
@@ -62,6 +82,8 @@ function fromDraft(d: Draft): { board: Board | null; errors: string[] } {
   if (contract === null) errors.push(`חוזה: לא הבנתי את "${d.contract}" (למשל 4S או 3NT)`)
   const lead = parseLead(d.lead)
   if (lead === null) errors.push(`הובלה: לא הבנתי את "${d.lead}" (למשל HQ = מלכה ♥)`)
+  const played = parsePlayed(d.played)
+  if (played.bad) errors.push(`קלפים ששוחקו: לא הבנתי את "${played.bad}" (למשל HQ H3 Hx)`)
   if (errors.length) return { board: null, errors }
   return {
     errors,
@@ -74,6 +96,7 @@ function fromDraft(d: Draft): { board: Board | null; errors: string[] } {
       declarer: d.declarer || null,
       lead: lead!,
       text: d.text.trim(),
+      ...(played.cards.length ? { played: played.cards } : {}),
       source: 'manual',
     },
   }
@@ -133,11 +156,17 @@ export default function BoardEditor(p: {
   /** Coach only: read the image again / delete the conversion. */
   onReconvert?: () => void
   onRemove?: () => void
+  /** The solution's diagram (coach): its hands check the position, its real cards are shown. */
+  solution?: Board | null
+  /** The solution's diagram: no position field (its real cards are kept as they are). */
+  handsOnly?: boolean
   /** Overrides the status line and the save button (the player's fix form). */
   status?: string
   saveLabel?: string
 }) {
-  const [d, setD] = useState<Draft>(() => toDraft(p.board))
+  const [d, setD] = useState<Draft>(() =>
+    toDraft(p.solution?.played?.length ? { ...p.board, played: p.solution.played } : p.board),
+  )
   const [errors, setErrors] = useState<string[]>([])
   const set = (patch: Partial<Draft>) => setD({ ...d, ...patch })
 
@@ -155,8 +184,27 @@ export default function BoardEditor(p: {
       const c = contractFromAuction(r.board.dealer, r.board.auction)
       if (c) Object.assign(r.board, c)
     }
-    // The question's position is set on the play table, not here: keep it.
-    p.onSave(p.board.played ? { ...r.board, played: p.board.played } : r.board)
+    // The position must be playable: each card legal, in turn, from a hand that can hold it.
+    const b = r.board
+    if (p.handsOnly) return p.onSave({ ...b, played: p.board.played })
+    if (b.played?.length) {
+      if (!b.contract || !b.declarer) return setErrors(['קלפים ששוחקו: צריך חוזה ומבצע'])
+      const deal = completeDeal(b, p.solution?.hands)
+      const ok = deal ? playablePrefix(deal, b.contract, b.declarer, b.played) : []
+      if (ok.length < b.played.length)
+        return setErrors([
+          `קלפים ששוחקו: הקלף ה-${ok.length + 1} (${showCard(b.played[ok.length])}) לא חוקי במצב הזה – בדקו את הסדר ואת הידיים`,
+        ])
+    }
+    p.onSave(b)
+  }
+
+  /** Fill the position from the question's text (the same reading as on import). */
+  const readFromText = () => {
+    if (!preview) return
+    const cards = readPlay(preview)
+    set({ played: cards.map(showCard).join(' ') })
+    if (!cards.length) setErrors(['לא מצאתי בטקסט קלפים ששוחקו'])
   }
 
   return (
@@ -274,6 +322,17 @@ export default function BoardEditor(p: {
         טקסט השאלה
         <textarea dir="ltr" rows={4} value={d.text} onChange={(e) => set({ text: e.target.value })} />
       </label>
+      {!p.handsOnly && (
+        <>
+      <label>
+        מצב השאלה – קלפים שכבר שוחקו, לפי הסדר מההובלה (x = קלף קטן; ריק = מתחילים מההובלה)
+        <input dir="ltr" value={d.played} placeholder="HQ H3 Hx H4" onChange={(e) => set({ played: e.target.value })} />
+      </label>
+      <button type="button" className="link small" onClick={readFromText}>
+        📖 קרא את הקלפים מטקסט השאלה
+      </button>
+        </>
+      )}
 
       {[...errors, ...problems].length > 0 && (
         <ul className="board-problems">

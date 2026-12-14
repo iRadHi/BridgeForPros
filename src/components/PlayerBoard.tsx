@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { check, db, imageUrl, type Question, type Solution } from '../lib/api'
 import type { Board } from '../lib/board'
+import { maskPlayed } from '../lib/play'
 import BoardDiagram from './BoardDiagram'
 import BoardEditor from './BoardEditor'
 import PlayTable from './PlayTable'
@@ -33,6 +34,8 @@ export default function PlayerBoard({
   const board = q.board!
 
   const send = async (fixed: Board | null) => {
+    // Cards of hidden hands stay hidden from the other players (as in the coach's position).
+    if (fixed?.played) fixed = { ...fixed, played: maskPlayed(fixed, fixed.played) }
     setBusy(true)
     setError(null)
     try {
@@ -86,7 +89,7 @@ export default function PlayerBoard({
         {step === 'compare' && (
           <div className="report-box">
             <p>
-              <strong>השוו את הבורד לתמונה של השאלה.</strong> מה לא מתאים – קלף, יד, הכרזה?
+              <strong>השוו את הבורד לתמונה של השאלה.</strong> מה לא מתאים – קלף, יד, הכרזה, הקלפים שכבר שוחקו?
             </p>
             {q.image_paths.map((p) => (
               <img key={p} src={imageUrl(p)} alt="תמונת השאלה" />
@@ -118,6 +121,7 @@ export default function PlayerBoard({
               board={board}
               saved
               disabled={busy}
+              solution={solution?.board}
               status="תקנו לפי התמונה ושלחו. המאמן יראה את התיקון."
               saveLabel="שלח תיקון"
               onSave={send}

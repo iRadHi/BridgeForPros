@@ -481,6 +481,7 @@ function QuestionSheet(p: {
           board={p.q.board ?? emptyBoard()}
           saved={!!p.q.board}
           disabled={p.disabled}
+          solution={p.solution?.board}
           onSave={(b) => p.onSaveBoard(p.q, b)}
           onReconvert={() => {
             if (!p.q.board || confirm('לזהות מחדש מהתמונה? התיקונים שנעשו בשאלה הזאת יוחלפו.')) p.onConvert(p.q)
@@ -642,6 +643,7 @@ function SolutionDeal(p: {
           disabled={p.disabled}
           status="ידיים מהפתרון – רק הידיים משמשות למשחק. תקנו מול תמונת הפתרון ושמרו."
           saveLabel="שמור ידיים"
+          handsOnly
           onSave={p.onSave}
         />
       )}

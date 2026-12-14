@@ -17,7 +17,8 @@ import {
   type Task,
 } from '../lib/api'
 import type { Board } from '../lib/board'
-import { maskPlayed } from '../lib/play'
+import { completeDeal, maskPlayed, playablePrefix } from '../lib/play'
+import { autoPosition } from '../lib/playText'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
@@ -195,7 +196,8 @@ export default function HomeworkEditor() {
         const path = await uploadImage(id!, img.data, img.name, img.mime)
         rows.push({ task_id: t.id, position: start + i, image_paths: [path] })
       }
-      check(await db().from('questions').insert(rows))
+      const created = check(await db().from('questions').insert(rows).select('id')) as { id: string }[]
+      await readNew(created.map((q) => q.id))
       await reload()
     })
 
@@ -251,6 +253,7 @@ export default function HomeworkEditor() {
         }
         alert(`יובאו ${created.length} שאלות ו-${count} פתרונות.`)
       }
+      await readNew(created.map((q) => q.id))
       await reload()
     })
   }
@@ -279,13 +282,13 @@ export default function HomeworkEditor() {
   /** Read the questions' images into text (OCR in the browser). Each is saved as a draft for the coach to check. */
   const convertQuestions = (t: Task, qs: Question[]) =>
     ocrEach(t, qs, 'שאלה', (q) => q.image_paths, async (q, board) => {
-      check(await db().from('questions').update({ board }).eq('id', q.id))
+      await saveRead(q.id, board, solutions.get(q.id)?.board ?? null, true, false)
     })
 
   /** Read the solutions' images: their diagram (usually the full deal) fills the hands the question hides. */
   const convertSolutions = (t: Task, qs: Question[]) =>
     ocrEach(t, qs, 'פתרון', (q) => solutions.get(q.id)?.image_paths ?? [], async (q, board) => {
-      check(await db().from('question_solutions').update({ board }).eq('question_id', q.id))
+      await saveRead(q.id, q.board, board, false, true)
     })
 
   const ocrEach = (
@@ -323,6 +326,71 @@ export default function HomeworkEditor() {
       if (failed.length) alert(`לא הצלחתי להמיר (${what}) בשאלות ${failed.join(', ')}. אפשר לנסות שוב או להזין ידנית.`)
     })
 
+  /**
+   * Save what was just read (qNew / sNew = that board is new) and the position the question's text
+   * describes: masked in the question, real in the solution. A question board the coach already
+   * checked or fixed (source isn't 'ocr') keeps its position.
+   */
+  const saveRead = async (qId: string, qb: Board | null, sb: Board | null, qNew: boolean, sNew: boolean) => {
+    if (qb?.source === 'ocr') {
+      const pos = autoPosition(qb, sb?.hands)
+      if (qNew || pos) qb = { ...qb, played: pos?.masked }
+      if (sb) sb = { ...sb, played: pos?.real }
+      qNew = true
+      sNew = !!sb
+    }
+    if (qNew) check(await db().from('questions').update({ board: qb }).eq('id', qId))
+    if (sNew) check(await db().from('question_solutions').update({ board: sb }).eq('question_id', qId))
+  }
+
+  /**
+   * New questions and solutions are read with no click: OCR of their images, then the position from
+   * the question's text. Boards already there are kept; the coach checks the drafts as usual.
+   */
+  const readNew = async (qIds: string[]) => {
+    if (!qIds.length) return
+    const qs = check(await db().from('questions').select('*').in('id', qIds).order('position')) as Question[]
+    const sols = await loadSolutions(qIds)
+    const qTodo = qs.filter((q) => !q.board && q.image_paths.length)
+    const sTodo = qs.filter((q) => !sols.get(q.id)?.board && sols.get(q.id)?.image_paths.length)
+    const total = qTodo.length + sTodo.length
+    if (!total) return
+    setBusy('טוען זיהוי טקסט…')
+    const { createOcr } = await import('../lib/ocr')
+    const ocr = await createOcr()
+    let n = 0
+    const failed: number[] = []
+    const read = async (paths: string[]) => {
+      setBusy(`קורא שאלות ופתרונות מהתמונות ${++n} מתוך ${total}…`)
+      try {
+        const images = await Promise.all(
+          paths.map(async (path) => {
+            const r = await fetch(imageUrl(path))
+            if (!r.ok) throw new Error(`image ${r.status}`)
+            return r.blob()
+          }),
+        )
+        return await ocr.read(images)
+      } catch {
+        return null
+      }
+    }
+    try {
+      for (const q of qs) {
+        const sol = sols.get(q.id)
+        const qNew = qTodo.includes(q)
+        const sNew = sTodo.includes(q)
+        const qb = qNew ? await read(q.image_paths) : q.board
+        const sb = sNew ? await read(sol!.image_paths) : (sol?.board ?? null)
+        if ((qNew && !qb) || (sNew && !sb)) failed.push(q.position + 1)
+        if ((qNew && qb) || (sNew && sb)) await saveRead(q.id, qb, sb, qNew && !!qb, sNew && !!sb)
+      }
+    } finally {
+      await ocr.terminate()
+    }
+    if (failed.length) alert(`לא הצלחתי לקרוא את התמונות בשאלות ${failed.join(', ')}. אפשר לנסות שוב עם "המר" או להזין ידנית.`)
+  }
+
   const saveSolutionBoard = (q: Question, board: Board | null) =>
     run('שומר…', async () => {
       check(await db().from('question_solutions').update({ board }).eq('question_id', q.id))
@@ -350,8 +418,27 @@ export default function HomeworkEditor() {
       await reload()
     })
 
+  /**
+   * The coach checked the board. Its position may hold the real cards (the coach sees the solution):
+   * masked in the question, real in the solution when the whole deal is known.
+   */
   const saveBoard = (q: Question, board: Board | null) =>
     run('שומר…', async () => {
+      const sol = solutions.get(q.id)?.board
+      if (board && sol) {
+        const deal = completeDeal(board, sol.hands)
+        const real =
+          board.played && board.contract && board.declarer && deal && !deal.random.length
+            ? playablePrefix(deal, board.contract, board.declarer, board.played)
+            : undefined
+        check(
+          await db()
+            .from('question_solutions')
+            .update({ board: { ...sol, played: real } })
+            .eq('question_id', q.id),
+        )
+      }
+      if (board?.played) board = { ...board, played: maskPlayed(board, board.played) }
       check(await db().from('questions').update({ board }).eq('id', q.id))
       // The coach checked the board: players' reports on it are handled.
       if (fixes.some((f) => f.question_id === q.id))
@@ -388,10 +475,13 @@ export default function HomeworkEditor() {
         const paths = []
         for (const img of extracted[i].images)
           paths.push(await uploadImage(id!, new Blob([img.data.slice()]), img.name, img.mime))
+        setBusy(`מייבא פתרון ${i + 1} מתוך ${count}…`)
         const old = solutions.get(qs[i].id)?.image_paths ?? []
-        check(await db().from('question_solutions').upsert({ question_id: qs[i].id, image_paths: paths }))
+        // New images: the diagram read from the old ones no longer holds.
+        check(await db().from('question_solutions').upsert({ question_id: qs[i].id, image_paths: paths, board: null }))
         if (old.length) await db().storage.from(BUCKET).remove(old)
       }
+      await readNew(qs.slice(0, count).map((q) => q.id))
       await reload()
       alert(
         `יובאו פתרונות ל-${count} מתוך ${qs.length} שאלות.` +
@@ -409,6 +499,7 @@ export default function HomeworkEditor() {
           .from('question_solutions')
           .upsert({ question_id: q.id, image_paths: [...cur, path] }),
       )
+      await readNew([q.id])
       await reload()
     })
 
