@@ -652,6 +652,8 @@ async function readAuction(p: Page, lines: Line[], templates: Templates, dealer:
 /** One auction cell → 'P' 'X' 'XX' '3N' '1S'; '?' unreadable; 'END' for "all pass"; null if empty. */
 async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w: Workers): Promise<string | null> {
   const bl = blobs(p, cell, Math.max(2, lh * 0.08))
+  // Ink cut at the cell's left edge spills over from the column before ("pass" written long).
+  if (bl.length > 1 && bl[0][0] <= Math.max(0, Math.ceil(cell.x0))) bl.shift()
   if (!bl.length) return null
   // Trim the cell to its ink.
   const x0 = bl[0][0]
@@ -672,16 +674,57 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
   if (/^pass/i.test(t) || /^[—–_\-=~]+$/.test(t.replace(/\s/g, ''))) return 'P'
   if (/^r(e)?dbl/i.test(t)) return 'XX'
   if (/^dbl|^dble|^x$/i.test(t)) return 'X'
-  // Level: the first blob, read as a single digit 1-7.
-  const d = await w.digits.recognize(p.canvas, {
-    rectangle: rect(p, bl[0][0] - 4, y0 - 6, bl[0][1] - bl[0][0] + 8, y1 - y0 + 12),
-  })
-  const level = /[1-7]/.exec(d.data.text)?.[0] ?? (/^[1-7]/.test(t) ? t[0] : /^[Il|]/.test(t) ? '1' : null)
+  // Level: the first blob, read as a single digit 1-7. A blob as wide as it is high is the level
+  // touching its symbol ("2♣" in one piece): read a digit's width of it first.
+  const h = y1 - y0
+  const bw = bl[0][1] - bl[0][0]
+  let dt = ''
+  for (const width of bw > h * 0.9 ? [h * 0.5, h * 0.65, bw] : [bw]) {
+    dt = (await w.digits.recognize(p.canvas, { rectangle: rect(p, bl[0][0] - 4, y0 - 6, width + 8, h + 12) })).data.text
+    if (/[1-7]/.test(dt)) break
+  }
+  const level = /[1-7]/.exec(dt)?.[0] ?? (/^[1-7]/.test(t) ? t[0] : /^[Il|]/.test(t) ? '1' : null)
   if (!level) return '?'
   if (/^\S*\s*N\s*T/i.test(t)) return level + 'N'
-  if (bl.length < 2) return '?'
-  const suit = classifySuit(p, { x0: bl[1][0], x1: bl[1][1], y0, y1 }, templates)
-  return suit && suit.score > 0.5 ? level + 'SHDC'[suit.suit] : '?'
+  // After a level, a mark is all but surely a symbol: the best matching suit is enough.
+  const suit = cellSuit(p, bl, y0, y1, templates)
+  if (suit && suit.score > 0.3) return level + 'SHDC'[suit.suit]
+  return /N/.test(t) ? level + 'N' : '?'
+}
+
+/**
+ * The suit symbol after the level in an auction cell. Footnote marks ("2♣²") sit high: alone they
+ * are dropped, touching the symbol they are cut off. A symbol that touches its level ("2♠" as one
+ * glyph) is found by trying where to cut. The best matching cut wins.
+ */
+function cellSuit(p: Page, bl: [number, number][], y0: number, y1: number, templates: Templates) {
+  const h = y1 - y0
+  const low = Math.ceil(y0 + h * 0.55)
+  const reachesLow = (x: number) => {
+    for (let y = low; y < y1; y++) if (p.ink[y * p.w + x]) return true
+    return false
+  }
+  const glyphs = bl.filter(([a, b]) => {
+    for (let x = a; x < b; x++) if (reachesLow(x)) return true
+    return false
+  })
+  if (!glyphs.length) return null
+  const ends = (a: number, b: number) => {
+    let e = b
+    while (e > a && !reachesLow(e - 1)) e--
+    return e < b ? [b, e] : [b]
+  }
+  const [a, b] = glyphs.length >= 2 ? glyphs[1] : glyphs[0]
+  const starts: number[] = []
+  if (glyphs.length >= 2) starts.push(a)
+  else if (b - a >= h * 1.1) for (let k = 0.4; k <= 0.85; k += 0.05) starts.push(Math.round(a + h * k))
+  let best: { suit: number; score: number } | null = null
+  for (const x0 of starts)
+    for (const x1 of ends(x0, b)) {
+      const s = x1 - x0 >= 3 ? classifySuit(p, { x0, x1, y0, y1 }, templates) : null
+      if (s && (!best || s.score > best.score)) best = s
+    }
+  return best
 }
 
 // ---------- text ----------
@@ -728,30 +771,93 @@ function readLead(text: string): string {
   return s ? 'SHDC'[SUITS.indexOf(s[1] as (typeof SUITS)[number])] + (s[2] === '10' ? 'T' : s[2]) : ''
 }
 
-/** Replace suit symbols that the OCR read as junk ("the & 8") with ♠♥♦♣. */
-function fixSymbols(p: Page, words: Word[], templates: Templates): string {
-  const plain = /^(a|i|of|to|on|in|is|at|as|an|by|he|it|no|or|so|if|up|we|do|be)$/i
-  const ws = words.map((w, i) => {
-    if (!templates.every((t) => t.length)) return w.t
-    const next = words[i + 1]?.t ?? ''
-    // A short non-word right before a rank ("the & 8", "the 4 K") is probably a suit symbol.
-    if (w.t.length <= 3 && !plain.test(w.t) && !/^[A-Za-z]{2,}$/.test(w.t) && /^(10|[AKQJ2-9])\b/.test(next)) {
-      const s = classifySuit(p, w, templates)
-      if (s && s.score > (/^\d$/.test(w.t) ? 0.7 : 0.55)) return SUITS[s.suit]
-    }
-    // A symbol glued to its rank ("&8").
-    const glued = /^[^A-Za-z0-9]{1,2}(10|[AKQJ2-9])([.,]?)$/.exec(w.t)
-    if (glued) {
-      const h = w.y1 - w.y0
-      const bl = blobs(p, w, Math.max(2, h * 0.08))
-      if (bl.length >= 2) {
-        const s = classifySuit(p, { x0: bl[0][0], x1: bl[0][1], y0: w.y0, y1: w.y1 }, templates)
-        if (s && s.score > 0.55) return SUITS[s.suit] + ' ' + glued[1] + glued[2]
+/** Ink bounding box inside a column range of a word (null = no ink). */
+function inkIn(p: Page, x0: number, x1: number, w: Box): Box | null {
+  let y0 = w.y1, y1 = w.y0, a = x1, b = x0 // prettier-ignore
+  for (let y = Math.max(0, w.y0); y < Math.min(p.h, w.y1); y++)
+    for (let x = Math.max(0, x0); x < Math.min(p.w, x1); x++)
+      if (p.ink[y * p.w + x]) {
+        y0 = Math.min(y0, y)
+        y1 = Math.max(y1, y + 1)
+        a = Math.min(a, x)
+        b = Math.max(b, x + 1)
       }
+  return y1 > y0 ? { x0: a, x1: b, y0, y1 } : null
+}
+
+/**
+ * The suit symbol at the start (or end) of a word: its first (last) glyph, judged against this
+ * image's own suit symbols. Glyphs that touch are cut at a symbol's usual width (about its height).
+ * Tiny marks (punctuation) are ignored.
+ */
+function suitAt(p: Page, w: Word, templates: Templates, end: 'start' | 'end', min: number): number | null {
+  const h = w.y1 - w.y0
+  const marks = blobs(p, w, Math.max(2, h * 0.08))
+    .map(([a, b]) => inkIn(p, a, b, w))
+    .filter((b): b is Box => !!b)
+  const tall = Math.max(0, ...marks.map((b) => b.y1 - b.y0))
+  const glyphs = marks.filter((b) => b.y1 - b.y0 >= tall * 0.5)
+  if (!glyphs.length) return null
+  let g = end === 'start' ? glyphs[0] : glyphs[glyphs.length - 1]
+  const gh = g.y1 - g.y0
+  // One glyph for the whole word: symbol and rank touch.
+  if (glyphs.length === 1 && g.x1 - g.x0 > gh * 1.4)
+    g = end === 'start' ? { ...g, x1: g.x0 + gh * 0.95 } : { ...g, x0: g.x1 - gh * 0.95 }
+  const s = classifySuit(p, g, templates)
+  return s && s.score > min ? s.suit : null
+}
+
+/** Ranks the OCR often reads wrong right after a symbol ("&]" = ♣J). */
+const RANK_FIX: Record<string, string> = { ']': 'J', '}': 'J', '|': 'J', l: '1', O: 'Q', o: '9' }
+
+/**
+ * Replace suit symbols that the OCR read as junk with ♠♥♦♣, judging the glyph against the suit
+ * symbols of this image's own hands:
+ *  "the & 8" – a short non-word before a rank;  "&8", "$9", "¥8", "YK", "OJ", "&]" – symbol glued to a rank;
+ *  "36", "64", "4&" – a level glued to its symbol (a bid or contract: 3♦, 6♠);  "4 ©" – a level, then its symbol.
+ * A letter or digit standing for the symbol needs a close match; a junk character next to a rank or
+ * level can hardly be anything but a symbol, so there the best matching suit is enough.
+ */
+function fixSymbols(p: Page, words: Word[], templates: Templates): string {
+  if (!templates.every((t) => t.length)) return words.map((w) => w.t).join(' ')
+  const plain = /^(a|i|of|to|on|in|is|at|as|an|by|he|it|no|or|so|if|up|we|do|be|me|my|us)$/i
+  const strict = (s: string) => (/^[A-Za-z0-9]+$/.test(s) ? 0.7 : 0.3)
+  // Dashes, slashes, quotes and the like are never symbols ("4 - 3", "3/4").
+  const notSymbol = /^[-–—/+=:;'"‘’“”().,!?]+$/
+  const ws = words.map((w, i) => {
+    const t = w.t
+    const next = words[i + 1]?.t ?? ''
+    // A short non-word right before a rank ("the & 8", "the 4 K", "the ? 4").
+    if (t.length <= 3 && !plain.test(t) && (t === '?' || !notSymbol.test(t)) && !/^[A-Za-z]{2,}$/.test(t) && /^(10|[AKQJ2-9])\b/.test(next)) {
+      const s = suitAt(p, w, templates, 'start', strict(t))
+      if (s !== null) return SUITS[s]
     }
-    return w.t
+    // A level, then its symbol as a separate junk mark: "4 ©" (4♥ in an auction or "doubled 3 ©").
+    const prev = words[i - 1]?.t ?? ''
+    const mark = /^([^A-Za-z0-9\s]{1,2})([.,;:?!)'’]*)$/.exec(t)
+    if (mark && !notSymbol.test(mark[1]) && /^[1-7]$/.test(prev)) {
+      const s = suitAt(p, w, templates, 'start', 0.3)
+      if (s !== null) return SUITS[s] + mark[2]
+    }
+    // Symbol glued to its rank: "&8", "$9", "¥8", "YK", "OJ", "&]".
+    const glued = /^([^\s]{1,2}?)(10|[AKQJ2-9\]}|lOo])([.,;:?!)]*)$/u.exec(t)
+    if (glued && !plain.test(t) && !notSymbol.test(glued[1]) && !/^[A-Za-z]{3,}/.test(t) && !/^\d+$/.test(t)) {
+      const s = suitAt(p, w, templates, 'start', strict(glued[1]))
+      if (s !== null) return SUITS[s] + (RANK_FIX[glued[2]] ?? glued[2]).replace(/^1$/, '10') + glued[3]
+    }
+    // A level glued to its symbol: "36" = 3♦, "64" = 6♠, "4&" = 4♣ (not before NT/notrump).
+    const bid = /^([1-7])([^\s]{1,2}?)([.,;:?!)]*)$/u.exec(t)
+    if (bid && bid[2] !== '0' && !notSymbol.test(bid[2]) && !/^N/i.test(next)) {
+      const s = suitAt(p, w, templates, 'end', strict(bid[2]))
+      if (s !== null) return bid[1] + SUITS[s] + bid[3]
+    }
+    return t
   })
-  return ws.join(' ')
+  // Not symbols: "¥ou" is "You"; "*‘" is an opening quote.
+  return ws
+    .join(' ')
+    .replace(/¥(?=ou\b)/g, 'Y')
+    .replace(/\*(?=[‘'"“])/g, '')
 }
 
 // ---------- public ----------

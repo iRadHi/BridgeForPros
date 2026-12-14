@@ -1837,8 +1837,8 @@ table.auction td.red {
 
 /* ---------- play table (option A: felt, all four hands open) – mobile first ---------- */
 .play-overlay {
-  --cw: 28px;
-  --ch: 40px;
+  --cw: 34px;
+  --ch: 48px;
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -1907,7 +1907,7 @@ table.auction td.red {
 }
 .play-table {
   display: grid;
-  grid-template-columns: 1fr minmax(96px, 1.1fr) 1fr;
+  grid-template-columns: 1fr minmax(96px, 0.8fr) 1fr;
   grid-template-areas:
     'n n n'
     'w c e'
@@ -1972,6 +1972,11 @@ table.auction td.red {
 .play-hand.seat-E .suits {
   align-items: flex-end;
 }
+/* Narrow screens: side hands overlap a little more, so a long suit still fits. */
+.play-hand.seat-W .suit-cards .pcard + .pcard,
+.play-hand.seat-E .suit-cards .pcard + .pcard {
+  margin-left: calc(var(--cw) * -0.55);
+}
 .suit-cards {
   display: flex;
 }
@@ -1994,6 +1999,7 @@ button.pcard {
   box-shadow: -1px 1px 2px rgba(0, 0, 0, 0.3);
   font-weight: 700;
   font-size: calc(var(--cw) * 0.42);
+  letter-spacing: -0.08em;
   transition: transform 0.1s;
 }
 button.pcard:hover {
@@ -2019,15 +2025,15 @@ button.pcard.play:hover {
   z-index: 1;
 }
 button.pcard.mini {
-  --cw: 30px;
-  --ch: 42px;
+  --cw: 36px;
+  --ch: 50px;
 }
 .play-center {
   grid-area: c;
   position: relative;
   aspect-ratio: 1;
   width: 100%;
-  max-width: 230px;
+  max-width: 270px;
   justify-self: center;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.15);
@@ -2133,20 +2139,22 @@ button.pcard.mini {
 }
 @media (min-width: 700px) {
   .play-overlay {
-    --cw: 42px;
-    --ch: 60px;
+    --cw: 50px;
+    --ch: 72px;
   }
   button.pcard.mini {
-    --cw: 44px;
-    --ch: 62px;
+    --cw: 52px;
+    --ch: 74px;
   }
   .play-table {
-    grid-template-columns: 1fr 230px 1fr;
+    grid-template-columns: 1fr 270px 1fr;
     gap: 16px;
     margin-top: 20px;
   }
-  .suit-cards .pcard + .pcard {
-    margin-left: calc(var(--cw) * -0.55);
+  .suit-cards .pcard + .pcard,
+  .play-hand.seat-W .suit-cards .pcard + .pcard,
+  .play-hand.seat-E .suit-cards .pcard + .pcard {
+    margin-left: calc(var(--cw) * -0.5);
   }
 }
 .play-btn {
