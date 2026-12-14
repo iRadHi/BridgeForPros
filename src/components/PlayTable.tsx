@@ -44,9 +44,15 @@ const sameSide = (a: Seat, b: Seat) => SEATS.indexOf(a) % 2 === SEATS.indexOf(b)
  * Where the person sits by default: declarer in a declarer problem; in a defence problem the
  * defender whose hand the question shows (else the one the text points at, else the leader).
  */
-function defaultSeat(board: Board, declarer: Seat | null): Seat | null {
+/**
+ * The seat the question puts the player in: the one defender whose hand it shows; else, after the
+ * play it describes, whoever must decide now (declarer for dummy too); else read from the text.
+ */
+function questionSeat(board: Board, declarer: Seat | null, turn: Seat | null): Seat | null {
   if (!declarer) return null
   const shown = [nextSeat(declarer), partner(nextSeat(declarer))].filter((s) => board.hands[s])
+  if (shown.length === 1) return shown[0]
+  if (turn) return turn === declarer || turn === partner(declarer) ? declarer : turn
   const defence = shown.length > 0 || questionSide(board.text) === 'defence'
   if (!defence || shown.length === 2) return declarer
   if (shown.length === 1) return shown[0]
@@ -138,8 +144,8 @@ export default function PlayTable({
   const [line, setLine] = useState<string[]>([])
   const [contract, setContract] = useState(board.contract)
   const [declarer, setDeclarer] = useState<Seat | null>(board.declarer)
-  /** Where the person sits; null = plays all four hands. */
-  const [me, setMe] = useState<Seat | null>(() => (onSavePosition ? null : defaultSeat(board, board.declarer)))
+  /** Coach only: the seat chosen to play (null = all four hands). A player sits where the question says. */
+  const [coachSeat, setCoachSeat] = useState<Seat | null>(null)
   /** The person chose to see every hand during play. */
   const [reveal, setReveal] = useState(false)
   const [hints, setHints] = useState(false)
@@ -162,6 +168,13 @@ export default function PlayTable({
     () => (ready ? startOf(board, deal!, contract, declarer!, solution?.played) : []),
     [ready, board, deal, contract, declarer, solution],
   )
+  /** Where the question puts the player: after the play it describes, the seat that must decide. */
+  const seat = useMemo(
+    () => questionSeat(board, declarer, ready && start.length > 1 ? replay(deal!, contract, declarer!, start).turn : null),
+    [board, declarer, ready, start, deal, contract],
+  )
+  /** Where the person sits; null = plays all four hands. */
+  const me = onSavePosition ? coachSeat : seat
   const played = moves ?? start
   const posKey = played.join()
   const st = useMemo(
@@ -405,18 +418,26 @@ export default function PlayTable({
           )}
 
           <div className="play-solver" dir="rtl">
-            <label>
-              אני משחק:{' '}
-              <select
-                value={me ?? 'all'}
-                onChange={(e) => setMe(e.target.value === 'all' ? null : (e.target.value as Seat))}
-              >
-                <option value={declarer!}>כרוז – {seatName[declarer!]} (ודומם)</option>
-                <option value={nextSeat(declarer!)}>מגן – {seatName[nextSeat(declarer!)]}</option>
-                <option value={partner(nextSeat(declarer!))}>מגן – {seatName[partner(nextSeat(declarer!))]}</option>
-                <option value="all">את כל הידיים (הכל גלוי)</option>
-              </select>
-            </label>
+            {onSavePosition ? (
+              <label>
+                אני משחק:{' '}
+                <select
+                  value={me ?? 'all'}
+                  onChange={(e) => setCoachSeat(e.target.value === 'all' ? null : (e.target.value as Seat))}
+                >
+                  <option value={declarer!}>כרוז – {seatName[declarer!]} (ודומם)</option>
+                  <option value={nextSeat(declarer!)}>מגן – {seatName[nextSeat(declarer!)]}</option>
+                  <option value={partner(nextSeat(declarer!))}>מגן – {seatName[partner(nextSeat(declarer!))]}</option>
+                  <option value="all">את כל הידיים (הכל גלוי)</option>
+                </select>
+              </label>
+            ) : (
+              me && (
+                <span>
+                  אתם משחקים: <strong>{me === declarer ? `כרוז – ${seatName[me]} (ודומם)` : `מגן – ${seatName[me]}`}</strong>
+                </span>
+              )
+            )}
             {me !== null && !st!.done && (
               <label className="check">
                 <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> 👁 הצג את כל
