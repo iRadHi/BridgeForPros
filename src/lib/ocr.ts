@@ -187,7 +187,11 @@ function classifySuit(p: Page, box: Box, templates: Templates): { suit: number; 
   // ♠ and ♣ differ only at the top (a point vs a round lobe): decide between them by the top rows.
   if ((best.suit === 0 || best.suit === 3) && templates[0].length && templates[3].length) {
     const top = (list: Float32Array[]) => list.reduce((sum, t) => sum + corr(s, t, Math.round(N * 0.4)), 0) / list.length
-    best.suit = top(templates[0]) >= top(templates[3]) ? 0 : 3
+    const d = top(templates[0]) - top(templates[3])
+    // Too close to call: better unread ("?" for the coach) than the wrong suit. In the sample books every
+    // wrong ♠/♣ was decided by less than this.
+    if (Math.abs(d) < 0.04) return null
+    best.suit = d > 0 ? 0 : 3
   }
   return best.suit >= 0 ? best : null
 }
