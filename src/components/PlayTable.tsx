@@ -1,7 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { SEATS, SUITS, nextSeat, seatName, showContract, showLead, type Board, type Seat } from '../lib/board'
+import {
+  SEATS,
+  SUITS,
+  nextSeat,
+  seatName,
+  showAuction,
+  showCall,
+  showContract,
+  showLead,
+  vulName,
+  type Board,
+  type Seat,
+} from '../lib/board'
 import { analyse } from '../lib/dd'
-import { SUIT_LETTERS, completeDeal, legalCards, replay, scoreResult, startOf, type PlayedCard } from '../lib/play'
+import { SUIT_LETTERS, completeDeal, legalCards, replay, scoreResult, startOf, type Hands, type PlayedCard } from '../lib/play'
 
 /** Who the person at the table plays; the solver plays the rest. */
 type Mode = 'all' | 'declarer' | 'defence'
@@ -17,6 +29,8 @@ const rankText = (card: string) => (card[1] === 'T' ? '10' : card[1])
 const partner = (s: Seat) => nextSeat(nextSeat(s))
 
 const showCard = (card: string) => suitSym(card[0]) + rankText(card)
+/** A hand in a row: ♠♥♣♦, so the colours alternate. */
+const fanOrder = (cards: string[]) => [...'SHCD'].flatMap((suit) => cards.filter((c) => c[0] === suit))
 
 function Card({
   card,
@@ -174,6 +188,7 @@ export default function PlayTable({
     goTo(p)
   }
   const lastMark = marks[played.length - 1]
+  const leadCard = played[0] ?? board.lead
 
   const vulSeat = (s: Seat) =>
     board.vul === 'all' ||
@@ -327,43 +342,46 @@ export default function PlayTable({
 
           {!st!.done && <TurnLine st={st!} />}
 
-          <div className="play-table" dir="ltr">
-            {SEATS.map((s) => {
-              const turn = !st!.done && st!.turn === s
-              const legal = turn ? new Set(legalCards(st!)) : null
-              const cards = st!.left[s]
-              const role = s === declarer ? 'כרוז' : s === partner(declarer!) ? 'דומם' : ''
-              return (
-                <div key={s} className={`play-hand seat-${s}${turn ? ' turn' : ''}`}>
-                  <div className={`seat-tag${vulSeat(s) ? ' vul' : ''}`} dir="rtl">
-                    {seatName[s]}
-                    {role && <span className="seat-role"> · {role}</span>}
-                    {deal.random.includes(s) && <span className="seat-role"> · אקראי</span>}
-                  </div>
-                  <div className="suits">
-                    {[...SUIT_LETTERS].map((suit) => {
-                      const inSuit = cards.filter((c) => c[0] === suit)
-                      if (!inSuit.length) return null
-                      return (
-                        <div key={suit} className="suit-cards">
-                          {inSuit.map((c) => (
-                            <Card
-                              key={c}
-                              card={c}
-                              dim={!!legal && !legal.has(c)}
-                              onClick={legal?.has(c) && !auto(s) ? () => playCard(c) : undefined}
-                              value={hints && turn && here ? here[c] : undefined}
-                              best={hints && turn && here?.[c] === bestValue}
-                            />
-                          ))}
+          <div className="play-main">
+            <div className="play-table" dir="ltr">
+              <DealerBox board={board} />
+              {SEATS.map((s) => {
+                const turn = !st!.done && st!.turn === s
+                const legal = turn ? new Set(legalCards(st!)) : null
+                return (
+                  <div key={s} className={`play-hand seat-${s}${turn ? ' turn' : ''}`}>
+                    <div className="fan">
+                      {fanOrder(st!.left[s]).map((c) => (
+                        <div key={c} className="slot">
+                          <Card
+                            card={c}
+                            dim={!!legal && !legal.has(c)}
+                            onClick={legal?.has(c) && !auto(s) ? () => playCard(c) : undefined}
+                            value={hints && turn && here ? here[c] : undefined}
+                            best={hints && turn && here?.[c] === bestValue}
+                          />
                         </div>
-                      )
-                    })}
+                      ))}
+                    </div>
                   </div>
+                )
+              })}
+              <Trick st={st!} declarer={declarer!} contract={contract} vulSeat={vulSeat} random={deal.random} />
+              <div className="table-corner tricks-box" dir="rtl">
+                <div>
+                  <b>{st!.declarerTricks}</b>
+                  <span>כרוז</span>
                 </div>
-              )
-            })}
-            <Trick st={st!} declarer={declarer!} />
+                <div>
+                  <b>{st!.tricks.length - st!.declarerTricks}</b>
+                  <span>מגנים</span>
+                </div>
+                <div className="corner-contract" dir="ltr">
+                  <ContractText c={contract} /> {declarer}
+                </div>
+              </div>
+            </div>
+            <BoardInfo board={board} deal={deal.hands} random={deal.random} contract={contract} declarer={declarer!} lead={leadCard} />
           </div>
 
           {st!.done && (
@@ -399,20 +417,40 @@ function TurnLine({ st }: { st: NonNullable<ReturnType<typeof replay>> }) {
   )
 }
 
-/** The middle of the table: the trick being played, or the last trick with its winner. */
-function Trick({ st, declarer }: { st: NonNullable<ReturnType<typeof replay>>; declarer: Seat }) {
+/** The middle of the table: the seats' name tags on its edges and the trick being played (or the last one). */
+function Trick({
+  st,
+  declarer,
+  contract,
+  vulSeat,
+  random,
+}: {
+  st: NonNullable<ReturnType<typeof replay>>
+  declarer: Seat
+  contract: string
+  vulSeat: (s: Seat) => boolean
+  random: Seat[]
+}) {
   const last = st.tricks[st.tricks.length - 1]
   const showing: PlayedCard[] = st.current.length ? st.current : (last?.cards ?? [])
   const winner = st.current.length ? null : last?.winner
   return (
     <div className="play-center">
-      <div className="compass">
-        {SEATS.map((s) => (
-          <span key={s} className={`c-${s}${st.turn === s && !st.done ? ' on' : ''}`}>
-            {s}
-          </span>
-        ))}
-      </div>
+      {SEATS.map((s) => {
+        const role = s === declarer ? 'כרוז' : s === partner(declarer) ? 'דומם' : random.includes(s) ? 'אקראי' : ''
+        return (
+          <div key={s} className={`seat-pill at-${s}${st.turn === s && !st.done ? ' on' : ''}`} dir="rtl">
+            <span className={`seat-letter${vulSeat(s) ? ' vul' : ''}`}>{s}</span>
+            <span>{seatName[s]}</span>
+            {role && <span className="seat-role">{role}</span>}
+            {s === declarer && (
+              <span className="pill-contract" dir="ltr">
+                {showContract(contract)}
+              </span>
+            )}
+          </div>
+        )
+      })}
       {showing.map((p) => (
         <div key={p.card} className={`trick-card at-${p.seat}${winner === p.seat ? ' won' : ''}`}>
           <Card card={p.card} small />
@@ -423,6 +461,122 @@ function Trick({ st, declarer }: { st: NonNullable<ReturnType<typeof replay>>; d
         <span className="center-hint">הובלה: {seatName[nextSeat(declarer)]}</span>
       )}
     </div>
+  )
+}
+
+/** Top-left corner: dealer (D) and vulnerability (red = vulnerable side). */
+function DealerBox({ board }: { board: Board }) {
+  const vul = (s: Seat) =>
+    board.vul === 'all' ||
+    (board.vul === 'ns' && (s === 'N' || s === 'S')) ||
+    (board.vul === 'ew' && (s === 'E' || s === 'W'))
+  return (
+    <div className="table-corner dealer-box" title="מחלק ופגיעות">
+      {SEATS.map((s) => (
+        <span key={s} className={`db-${s}${vul(s) ? ' vul' : ''}${board.dealer === s ? ' dealer' : ''}`}>
+          {board.dealer === s ? 'D' : s}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+const HCP: Record<string, number> = { A: 4, K: 3, Q: 2, J: 1 }
+const hcp = (hand: string[]) => [...hand.join('')].reduce((n, r) => n + (HCP[r] ?? 0), 0)
+
+/** Contract, dealer, vulnerability, lead, the whole auction and every hand's points and shape. */
+function BoardInfo(p: { board: Board; deal: Hands; random: Seat[]; contract: string; declarer: Seat; lead: string }) {
+  const { board } = p
+  const cols: Seat[] = ['W', 'N', 'E', 'S']
+  const cells: (string | null)[] = board.dealer ? [...Array(cols.indexOf(board.dealer)).fill(null), ...board.auction] : []
+  const rows: (string | null)[][] = []
+  for (let i = 0; i < cells.length; i += 4) rows.push(cells.slice(i, i + 4))
+  const redCall = (c: string) => c[1] === 'H' || c[1] === 'D'
+  return (
+    <aside className="board-info" dir="rtl">
+      <div className="bi-contract">
+        <strong dir="ltr">
+          <ContractText c={p.contract} />
+        </strong>
+        <span>ע״י {seatName[p.declarer]}</span>
+      </div>
+      <dl className="bi-facts">
+        <dt>מחלק</dt>
+        <dd>{board.dealer ? seatName[board.dealer] : '?'}</dd>
+        <dt>פגיעות</dt>
+        <dd>{board.vul ? vulName[board.vul] : '?'}</dd>
+        <dt>הובלה</dt>
+        <dd>
+          {p.lead ? (
+            <>
+              <span className={isRed(p.lead) ? 'red-suit' : undefined} dir="ltr">
+                {showCard(p.lead)}
+              </span>{' '}
+              ({seatName[nextSeat(p.declarer)]})
+            </>
+          ) : (
+            '—'
+          )}
+        </dd>
+      </dl>
+
+      <h4>מכרז</h4>
+      {rows.length ? (
+        <table className="bi-auction" dir="ltr">
+          <thead>
+            <tr>
+              {cols.map((s) => (
+                <th key={s} className={s === board.dealer ? 'dealer' : undefined}>
+                  {s}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {cols.map((_, j) => (
+                  <td key={j} className={r[j] && redCall(r[j]!) ? 'red-suit' : undefined}>
+                    {r[j] ? showCall(r[j]!) : ''}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted-note">{board.auction.length ? showAuction(board.auction) : 'המכרז לא ידוע'}</p>
+      )}
+
+      <h4>חלוקה</h4>
+      <table className="bi-hands">
+        <thead>
+          <tr>
+            <th />
+            <th>נק׳</th>
+            {SUITS.map((x) => (
+              <th key={x} className={x === '♥' || x === '♦' ? 'red-suit' : undefined}>
+                {x}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {SEATS.map((s) => (
+            <tr key={s}>
+              <th>
+                {seatName[s]}
+                {p.random.includes(s) && <span className="muted-note"> (אקראי)</span>}
+              </th>
+              <td>{hcp(p.deal[s])}</td>
+              {p.deal[s].map((h, i) => (
+                <td key={i}>{h.length}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </aside>
   )
 }
 

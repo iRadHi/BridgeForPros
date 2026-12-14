@@ -1850,7 +1850,7 @@ table.auction td.red {
 .play-bar {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1905,23 +1905,33 @@ table.auction td.red {
   margin-top: 40px;
   font-size: 1em;
 }
+/* Table: North/South fans in a row, West/East stacked; the wooden-framed middle carries the name tags. */
+.play-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1200px;
+  margin: 8px auto 0;
+}
 .play-table {
+  --pw: 50px; /* side (W/E) card: width, height, visible strip */
+  --ph: 36px;
+  --strip: 17px;
   display: grid;
-  grid-template-columns: 1fr minmax(96px, 0.8fr) 1fr;
+  grid-template-columns: auto 1fr auto;
   grid-template-areas:
     'n n n'
     'w c e'
     's s s';
-  gap: 8px 4px;
+  gap: 10px 6px;
+  width: 100%;
   max-width: 900px;
-  margin: 8px auto 0;
+  margin: 0 auto;
   align-items: center;
 }
 .play-hand {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  justify-content: center;
   min-width: 0;
 }
 .play-hand.seat-N {
@@ -1936,80 +1946,88 @@ table.auction td.red {
 .play-hand.seat-E {
   grid-area: e;
 }
-.seat-tag {
-  font-size: 0.8em;
-  padding: 1px 10px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--navy);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.seat-tag.vul {
-  background: var(--red);
-  color: white;
-}
-.seat-role {
-  font-weight: 400;
-}
-.play-hand.turn .seat-tag {
-  box-shadow:
-    0 0 0 2px var(--gold),
-    0 0 10px var(--gold);
-}
-/* North and South: suits side by side. West and East: one suit per row. */
-.play-hand .suits {
+/* North/South: each slot shrinks when space runs out, so the cards overlap only as much as they must. */
+.play-hand.seat-N .fan,
+.play-hand.seat-S .fan {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 6px;
+  width: 100%;
+  max-width: calc(13 * (var(--cw) + 4px));
 }
-.play-hand.seat-W .suits,
-.play-hand.seat-E .suits {
-  flex-direction: column;
-  align-items: flex-start;
+.play-hand.seat-N .slot,
+.play-hand.seat-S .slot {
+  flex: 0 1 calc(var(--cw) + 4px);
+  min-width: 0;
 }
-.play-hand.seat-E .suits {
-  align-items: flex-end;
+.play-hand.seat-N .slot:last-child,
+.play-hand.seat-S .slot:last-child {
+  flex: 0 0 var(--cw);
 }
-/* Narrow screens: side hands overlap a little more, so a long suit still fits. */
-.play-hand.seat-W .suit-cards .pcard + .pcard,
-.play-hand.seat-E .suit-cards .pcard + .pcard {
-  margin-left: calc(var(--cw) * -0.55);
-}
-.suit-cards {
+/* West/East: landscape cards stacked, the top strip of each showing. */
+.play-hand.seat-W .fan,
+.play-hand.seat-E .fan {
   display: flex;
+  flex-direction: column;
 }
-.suit-cards .pcard + .pcard {
-  margin-left: calc(var(--cw) * -0.5);
+.play-hand.seat-W .slot + .slot,
+.play-hand.seat-E .slot + .slot {
+  margin-top: calc(var(--strip) - var(--ph));
+}
+.play-hand.seat-W button.pcard,
+.play-hand.seat-E button.pcard {
+  width: var(--pw);
+  height: var(--ph);
+  flex-direction: row;
+  gap: 2px;
+  padding: 1px 0 0 4px;
+  font-size: calc(var(--strip) * 0.85);
+}
+.play-hand.seat-W button.pcard.play:hover,
+.play-hand.seat-E button.pcard.play:hover {
+  transform: translateX(6px);
+}
+.play-hand.seat-E button.pcard.play:hover {
+  transform: translateX(-6px);
+}
+.play-hand.seat-W button.pcard .dd-val,
+.play-hand.seat-E button.pcard .dd-val {
+  top: 1px;
+  bottom: auto;
+  left: auto;
+  right: 2px;
 }
 button.pcard {
   position: relative;
   width: var(--cw);
   height: var(--ch);
-  padding: 2px 0 0 3px;
+  padding: 4px 0 0 4px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 1px;
   line-height: 1;
   background: white;
-  color: #1a1a1a;
-  border: 1px solid #9a9a9a;
-  border-radius: 4px;
-  box-shadow: -1px 1px 2px rgba(0, 0, 0, 0.3);
+  color: #111;
+  border: none;
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.18),
+    -2px 2px 4px rgba(0, 0, 0, 0.35);
+  font-family: 'Roboto Condensed', 'Arial Narrow', 'Heebo', sans-serif;
+  font-stretch: condensed;
   font-weight: 700;
-  font-size: calc(var(--cw) * 0.42);
-  letter-spacing: -0.08em;
+  font-size: calc(var(--cw) * 0.5);
+  letter-spacing: -0.06em;
   transition: transform 0.1s;
 }
 button.pcard:hover {
   background: white;
 }
 button.pcard.red {
-  color: #c0281c;
+  color: #e0202f;
 }
 button.pcard .s {
-  font-size: 1.05em;
+  font-size: 0.9em;
 }
 button.pcard:disabled {
   opacity: 1;
@@ -2021,55 +2039,98 @@ button.pcard.play {
   cursor: pointer;
 }
 button.pcard.play:hover {
-  transform: translateY(-5px);
+  transform: translateY(-6px);
   z-index: 1;
 }
 button.pcard.mini {
-  --cw: 36px;
-  --ch: 50px;
+  --cw: 38px;
+  --ch: 54px;
+  align-items: center;
+  padding: 5px 0 0;
 }
 .play-center {
   grid-area: c;
   position: relative;
   aspect-ratio: 1;
   width: 100%;
-  max-width: 270px;
+  min-width: 180px;
+  max-width: 340px;
   justify-self: center;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.15);
-  border: 1px solid var(--felt-line);
+  border-radius: 18px;
+  background: radial-gradient(circle at center, #1d6b49 0%, #155a3c 70%, #114a31 100%);
+  border: 4px solid #7a5428;
+  box-shadow:
+    inset 0 0 0 2px #b8893f,
+    inset 0 0 18px rgba(0, 0, 0, 0.35),
+    0 3px 10px rgba(0, 0, 0, 0.4);
 }
-.compass {
+/* Name tags sit on the frame; West/East turned on their side. */
+.seat-pill {
   position: absolute;
-  inset: 34%;
-  display: grid;
-  grid-template-areas:
-    '. n .'
-    'w . e'
-    '. s .';
-  font-size: 0.7em;
-  text-align: center;
+  z-index: 2;
+  display: flex;
   align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 3px;
+  border-radius: 999px;
+  background: #0f3324;
+  border: 1px solid #2d6a4c;
+  color: white;
+  font-weight: 700;
+  font-size: 0.8em;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+}
+.seat-pill.at-N {
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.seat-pill.at-S {
+  bottom: 0;
+  left: 50%;
+  transform: translate(-50%, 50%);
+}
+.seat-pill.at-W {
+  left: 0;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+.seat-pill.at-E {
+  right: 0;
+  top: 50%;
+  transform: translate(50%, -50%) rotate(90deg);
+}
+.seat-pill.on {
+  background: linear-gradient(#f7c948, #e8a91c);
+  border-color: #fff1b8;
+  color: #1b1405;
+  box-shadow: 0 0 12px rgba(247, 201, 72, 0.7);
+}
+.seat-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  color: #111;
+  font-size: 0.85em;
+}
+.seat-letter.vul {
+  background: #d3242f;
+  color: white;
+}
+.seat-role {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.pill-contract {
+  padding: 0 6px;
   border-radius: 6px;
-  background: var(--felt-dark);
-  color: var(--gold-soft);
-}
-.compass .c-N {
-  grid-area: n;
-}
-.compass .c-S {
-  grid-area: s;
-}
-.compass .c-W {
-  grid-area: w;
-}
-.compass .c-E {
-  grid-area: e;
-}
-.compass .on {
-  color: var(--navy);
-  background: var(--gold);
-  border-radius: 3px;
+  background: white;
+  color: #111;
+  font-size: 0.9em;
 }
 .trick-card {
   position: absolute;
@@ -2078,18 +2139,18 @@ button.pcard.mini {
 }
 .trick-card.at-N {
   left: 50%;
-  top: 18%;
+  top: 30%;
 }
 .trick-card.at-S {
   left: 50%;
-  top: 82%;
+  top: 70%;
 }
 .trick-card.at-W {
-  left: 18%;
+  left: 30%;
   top: 50%;
 }
 .trick-card.at-E {
-  left: 82%;
+  left: 70%;
   top: 50%;
 }
 .trick-card.won .pcard {
@@ -2097,11 +2158,170 @@ button.pcard.mini {
 }
 .center-hint {
   position: absolute;
-  bottom: 4px;
+  top: 50%;
   left: 0;
   right: 0;
+  transform: translateY(-50%);
   text-align: center;
+  font-size: 0.8em;
+}
+/* Corners (wide screens): dealer/vulnerability top-left, tricks bottom-left. */
+.table-corner {
+  display: none;
+}
+.dealer-box {
+  grid-area: tl;
+  align-self: start;
+  justify-self: start;
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+  background: #0f3324;
+  border: 1px solid #2d6a4c;
   font-size: 0.7em;
+  font-weight: 700;
+}
+.dealer-box span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  color: var(--gold-soft);
+}
+.dealer-box .vul {
+  background: #d3242f;
+  color: white;
+}
+.dealer-box .dealer {
+  outline: 2px solid white;
+}
+.dealer-box .db-N {
+  top: 2px;
+  left: 19px;
+}
+.dealer-box .db-S {
+  bottom: 2px;
+  left: 19px;
+}
+.dealer-box .db-W {
+  left: 2px;
+  top: 19px;
+}
+.dealer-box .db-E {
+  right: 2px;
+  top: 19px;
+}
+.tricks-box {
+  grid-area: bl;
+  align-self: end;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.75em;
+}
+.tricks-box > div:not(.corner-contract) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 46px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid #2d6a4c;
+}
+.tricks-box b {
+  font-size: 1.8em;
+  color: white;
+}
+.corner-contract {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid #2d6a4c;
+  color: white;
+  font-weight: 800;
+  font-size: 1.4em;
+  text-align: center;
+}
+/* Info panel: contract, dealer, vulnerability, lead, auction, shape of every hand. */
+.board-info {
+  align-self: center;
+  width: 100%;
+  max-width: 420px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--felt-line);
+  font-size: 0.9em;
+}
+.board-info .red-suit,
+.board-info th.red-suit,
+.board-info .bi-auction td.red-suit {
+  color: #ff6b6b;
+}
+.board-info h4 {
+  margin: 10px 0 4px;
+  font-size: 0.85em;
+  color: var(--gold);
+}
+.bi-contract {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.bi-contract strong {
+  font-size: 1.8em;
+  color: white;
+}
+.bi-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 6px 0 0;
+}
+.bi-facts dt {
+  color: var(--gold);
+}
+.bi-facts dd {
+  margin: 0;
+  color: white;
+}
+.board-info table {
+  width: 100%;
+  border-collapse: collapse;
+  background: none;
+}
+.board-info th,
+.board-info td {
+  padding: 3px 4px;
+  background: none;
+  border: none;
+  text-align: center;
+  color: var(--gold-soft);
+}
+.board-info .bi-auction thead th {
+  border-bottom: 1px solid var(--felt-line);
+  color: var(--gold);
+}
+.bi-auction th.dealer {
+  text-decoration: underline;
+}
+.board-info .bi-auction td {
+  color: white;
+  font-weight: 600;
+}
+.board-info .bi-hands tbody th {
+  text-align: start;
+  font-weight: 600;
+}
+.board-info .bi-hands td {
+  color: white;
+}
+.muted-note {
+  opacity: 0.7;
+  font-weight: 400;
 }
 .play-result,
 .play-pick {
@@ -2139,22 +2359,41 @@ button.pcard.mini {
 }
 @media (min-width: 700px) {
   .play-overlay {
-    --cw: 50px;
-    --ch: 72px;
+    --cw: 58px;
+    --ch: 82px;
   }
   button.pcard.mini {
-    --cw: 52px;
-    --ch: 74px;
+    --cw: 56px;
+    --ch: 80px;
   }
   .play-table {
-    grid-template-columns: 1fr 270px 1fr;
-    gap: 16px;
-    margin-top: 20px;
+    --pw: 74px;
+    --ph: 52px;
+    --strip: 24px;
+    grid-template-columns: auto auto 1fr auto auto;
+    grid-template-areas:
+      'tl . n . .'
+      '. w c e .'
+      'bl . s . .';
+    gap: 18px 16px;
   }
-  .suit-cards .pcard + .pcard,
-  .play-hand.seat-W .suit-cards .pcard + .pcard,
-  .play-hand.seat-E .suit-cards .pcard + .pcard {
-    margin-left: calc(var(--cw) * -0.5);
+  .play-center {
+    max-width: 340px;
+  }
+  .table-corner {
+    display: flex;
+  }
+}
+@media (min-width: 1150px) {
+  .play-main {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .board-info {
+    width: 280px;
+    flex: none;
+    position: sticky;
+    top: 60px;
   }
 }
 .play-btn {
