@@ -13,6 +13,7 @@ import {
   type Board,
   type Seat,
 } from '../lib/board'
+import { botCard, dummyShown } from '../lib/bot'
 import { analyse } from '../lib/dd'
 import {
   SUIT_LETTERS,
@@ -27,8 +28,6 @@ import {
   type PlayedCard,
 } from '../lib/play'
 
-/** Who the person at the table plays; the solver plays the rest. */
-type Mode = 'all' | 'declarer' | 'defence'
 /** A card someone played, against the solver: how many tricks it cost (0 = best). */
 interface Mark {
   cost: number
@@ -39,6 +38,20 @@ const suitSym = (s: string) => SUITS[SUIT_LETTERS.indexOf(s)]
 const isRed = (card: string) => card[0] === 'H' || card[0] === 'D'
 const rankText = (card: string) => (card[1] === 'T' ? '10' : card[1])
 const partner = (s: Seat) => nextSeat(nextSeat(s))
+const sameSide = (a: Seat, b: Seat) => SEATS.indexOf(a) % 2 === SEATS.indexOf(b) % 2
+
+/**
+ * Where the person sits by default: declarer in a declarer problem; in a defence problem the
+ * defender whose hand the question shows (else the one the text points at, else the leader).
+ */
+function defaultSeat(board: Board, declarer: Seat | null): Seat | null {
+  if (!declarer) return null
+  const shown = [nextSeat(declarer), partner(nextSeat(declarer))].filter((s) => board.hands[s])
+  const defence = shown.length > 0 || questionSide(board.text) === 'defence'
+  if (!defence || shown.length === 2) return declarer
+  if (shown.length === 1) return shown[0]
+  return /partner leads/i.test(board.text) ? partner(nextSeat(declarer)) : nextSeat(declarer)
+}
 
 const showCard = (card: string) => suitSym(card[0]) + rankText(card)
 /** A hand in a row: ♠♥♣♦, so the colours alternate. */
@@ -89,10 +102,12 @@ function ContractText({ c }: { c: string }) {
 }
 
 /**
- * Play a board with all four hands open (option A): click the cards of every seat in turn.
+ * Play a board at a table (option A). The person sits at one seat (as declarer they play dummy too)
+ * and a single-dummy bot plays the others; the cards the person couldn't see at the table stay face
+ * down until the end. Or the person plays all four hands, all open.
  * Hands the question doesn't show come from the solution's diagram (when given), else at random.
  * Play starts from the position the question describes (board.played, else after the lead).
- * With the real full deal and `solver`, a double-dummy solver can play some seats and marks each card.
+ * With the real full deal and `solver`, a double-dummy solver marks each card the person played.
  */
 export default function PlayTable({
   board,
@@ -123,7 +138,10 @@ export default function PlayTable({
   const [line, setLine] = useState<string[]>([])
   const [contract, setContract] = useState(board.contract)
   const [declarer, setDeclarer] = useState<Seat | null>(board.declarer)
-  const [mode, setMode] = useState<Mode>('all')
+  /** Where the person sits; null = plays all four hands. */
+  const [me, setMe] = useState<Seat | null>(() => (onSavePosition ? null : defaultSeat(board, board.declarer)))
+  /** The person chose to see every hand during play. */
+  const [reveal, setReveal] = useState(false)
   const [hints, setHints] = useState(false)
   const [marks, setMarks] = useState<Record<number, Mark>>({})
   const [analysis, setAnalysis] = useState<{ key: string; tricks: Record<string, number> } | null>(null)
@@ -157,10 +175,17 @@ export default function PlayTable({
   const recorded = solution?.played?.length ? solution.played : board.played
   const savedHere = !!recorded?.length && recorded.join() === posKey
 
+  // ---- who plays which seat, and what the person sees ----
+  const declarerSide = (s: Seat) => sameSide(s, declarer!)
+  /** Seats the bot plays: all but the person's (and dummy, when the person is declarer). */
+  const auto = (s: Seat) => ready && me !== null && s !== me && !(me === declarer && s === partner(declarer))
+  const allOpen = me === null || reveal || !!st?.done
+  /** At the table: your own hand, dummy once the lead is made – plus any hand the question shows you. */
+  const visible = (s: Seat) =>
+    allOpen || s === me || !!board.hands[s] || (s === partner(declarer!) && !!st && dummyShown(st))
+
   // ---- double-dummy solver: only with the real full deal ----
   const canSolve = solver && ready && !!deal && !deal.random.length
-  const declarerSide = (s: Seat) => SEATS.indexOf(s) % 2 === SEATS.indexOf(declarer!) % 2
-  const auto = (s: Seat) => canSolve && (mode === 'declarer' ? !declarerSide(s) : mode === 'defence' && declarerSide(s))
   const here = analysis?.key === posKey ? analysis.tricks : null
   // Best for the side to move: most tricks for declarer's side, fewest for the defence.
   const bestValue = here && st ? (declarerSide(st.turn) ? Math.max : Math.min)(...Object.values(here)) : null
@@ -201,12 +226,25 @@ export default function PlayTable({
     }
   }
 
-  // The solver's seats play the best card (the lowest of equals), a moment after the position settles.
+  // The bot's seats: it deals the cards it can't see many times and plays the card that works best.
+  const botTurn = !!st && !st.done && auto(st.turn)
   useEffect(() => {
-    if (!st || st.done || !auto(st.turn) || !bestCard) return
-    const t = window.setTimeout(() => advance(bestCard), 600)
-    return () => window.clearTimeout(t)
-  })
+    if (!botTurn) return
+    let live = true
+    let timer = 0
+    const started = Date.now()
+    botCard(st!, contract, declarer!, board)
+      .then((card) => {
+        // A moment to see the card coming, even when the bot answers at once.
+        if (live) timer = window.setTimeout(() => advance(card), Math.max(0, 600 - (Date.now() - started)))
+      })
+      .catch(() => live && setDdError(true))
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- st stands for the position; advance belongs to it
+  }, [botTurn, st, contract, declarer, board])
 
   const goTo = (p: string[] | null) => setMoves(p)
   /** Back to the last card the person played (the solver's replies go too). */
@@ -222,7 +260,9 @@ export default function PlayTable({
     while (i < ahead.length && auto(replay(deal!, contract, declarer!, p).turn)) p.push(ahead[i++])
     goTo(p)
   }
-  const lastMark = marks[played.length - 1]
+  // The solver's verdict on a card shows at once only when every hand is open; else after the play.
+  const lastMark = allOpen ? marks[played.length - 1] : undefined
+  const showHints = hints && allOpen
   const leadCard = played[0] ?? board.lead
 
   const vulSeat = (s: Seat) =>
@@ -241,7 +281,7 @@ export default function PlayTable({
                 <ContractText c={contract} />
               </strong>{' '}
               <span>· {seatName[declarer!]}</span>
-              {hints && bestValue !== null && <span className="play-tricks">צפי לכרוז: {bestValue}</span>}
+              {showHints && bestValue !== null && <span className="play-tricks">צפי לכרוז: {bestValue}</span>}
               {st && <TrickPiles decl={st.declarerTricks} def={st.tricks.length - st.declarerTricks} />}
             </>
           ) : (
@@ -364,23 +404,41 @@ export default function PlayTable({
             </div>
           )}
 
-          {canSolve ? (
-            <div className="play-solver" dir="rtl">
-              <label>
-                אני משחק:{' '}
-                <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                  <option value="all">את כל הידיים</option>
-                  <option value="declarer">כרוז ודומם (המחשב מגן)</option>
-                  <option value="defence">מגנים (המחשב כרוז)</option>
-                </select>
+          <div className="play-solver" dir="rtl">
+            <label>
+              אני משחק:{' '}
+              <select
+                value={me ?? 'all'}
+                onChange={(e) => setMe(e.target.value === 'all' ? null : (e.target.value as Seat))}
+              >
+                <option value={declarer!}>כרוז – {seatName[declarer!]} (ודומם)</option>
+                <option value={nextSeat(declarer!)}>מגן – {seatName[nextSeat(declarer!)]}</option>
+                <option value={partner(nextSeat(declarer!))}>מגן – {seatName[partner(nextSeat(declarer!))]}</option>
+                <option value="all">את כל הידיים (הכל גלוי)</option>
+              </select>
+            </label>
+            {me !== null && !st!.done && (
+              <label className="check">
+                <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> 👁 הצג את כל
+                הידיים
               </label>
+            )}
+            {canSolve && allOpen && (
               <label className="check">
                 <input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> 💡 הצג ניתוח
               </label>
-              {ddError && <span className="error">הפותר לא נטען</span>}
-            </div>
-          ) : (
-            !solver && <p className="play-note">🔒 ניתוח ומשחק אוטומטי ייפתחו אחרי שתראו את הפתרון.</p>
+            )}
+            {ddError && <span className="error">הפותר לא נטען</span>}
+          </div>
+          {!solver && <p className="play-note">🔒 ניתוח כפול-דמה של הקלפים שלך ייפתח אחרי שתראו את הפתרון.</p>}
+          {me !== null && (
+            <p className="play-note small-note">
+              🤖 המחשב משחק את שאר הידיים כמו שחקן חזק: הוא רואה רק מה שהיה רואה ליד השולחן, ובוחר קלף לפי
+              הסיכויים על פני חלוקות אפשריות. כמגן הוא מאותת ב-Standard (גבוה מעודד, ספירה גבוה-נמוך = זוגי)
+              והשלכות איטלקיות (אי-זוגי מעודד, זוגי – Lavinthal), ומוביל A מ-AK, עליון מרצף (נגד NT מ-KQxx –
+              רביעי), רביעי מאונר ושני בלי אונר. הוא קורא את ההובלות והאיתותים של המגנים.
+              {canSolve && ' סימוני ✓/✗ של הפותר יופיעו בסוף המשחק.'}
+            </p>
           )}
           {lastMark && (
             <p className={`play-mark ${lastMark.cost ? 'bad' : 'good'}`} dir="rtl">
@@ -389,13 +447,13 @@ export default function PlayTable({
                 : `✓ ${showCard(played[played.length - 1])} – משחק מיטבי`}
             </p>
           )}
-          {canSolve && (
+          {canSolve && allOpen && (
             <p className="play-note small-note">
               הניתוח מניח שכל הקלפים גלויים (כפול-דמה). לפעמים הקו הנכון לפי הסיכויים שונה – הפתרון בספר קובע.
             </p>
           )}
 
-          {!st!.done && <TurnLine st={st!} />}
+          {!st!.done && <TurnLine st={st!} bot={botTurn} />}
 
           <div className="play-main">
             <div className="play-table" dir="ltr">
@@ -406,17 +464,23 @@ export default function PlayTable({
                 return (
                   <div key={s} className={`play-hand seat-${s}${turn ? ' turn' : ''}`}>
                     <div className="fan">
-                      {fanOrder(st!.left[s]).map((c) => (
-                        <div key={c} className="slot">
-                          <Card
-                            card={c}
-                            dim={!!legal && !legal.has(c)}
-                            onClick={legal?.has(c) && !auto(s) ? () => playCard(c) : undefined}
-                            value={hints && turn && here ? here[c] : undefined}
-                            best={hints && turn && here?.[c] === bestValue}
-                          />
-                        </div>
-                      ))}
+                      {visible(s)
+                        ? fanOrder(st!.left[s]).map((c) => (
+                            <div key={c} className="slot">
+                              <Card
+                                card={c}
+                                dim={!!legal && !legal.has(c)}
+                                onClick={legal?.has(c) && !auto(s) ? () => playCard(c) : undefined}
+                                value={showHints && turn && here ? here[c] : undefined}
+                                best={showHints && turn && here?.[c] === bestValue}
+                              />
+                            </div>
+                          ))
+                        : st!.left[s].map((_, i) => (
+                            <div key={i} className="slot">
+                              <span className="pcard back" aria-hidden="true" />
+                            </div>
+                          ))}
                     </div>
                   </div>
                 )
@@ -429,7 +493,15 @@ export default function PlayTable({
                 </div>
               </div>
             </div>
-            <BoardInfo board={board} deal={deal.hands} random={deal.random} contract={contract} declarer={declarer!} lead={leadCard} />
+            <BoardInfo
+              board={board}
+              deal={deal.hands}
+              random={deal.random}
+              hidden={SEATS.filter((s) => !visible(s))}
+              contract={contract}
+              declarer={declarer!}
+              lead={leadCard}
+            />
           </div>
 
           {st!.done && (
@@ -441,7 +513,7 @@ export default function PlayTable({
               history={st!.tricks}
               marks={marks}
               onAgain={() => goTo(null)}
-              success={(mode === 'all' ? questionSide(board.text) : mode) === 'declarer' ? 'made' : 'down'}
+              success={(me === null ? questionSide(board.text) === 'declarer' : declarerSide(me)) ? 'made' : 'down'}
               onAnswer={
                 onAnswer &&
                 (() => {
@@ -458,17 +530,21 @@ export default function PlayTable({
 }
 
 /** Whose turn it is and, during a trick, whether they must follow the suit led. */
-function TurnLine({ st }: { st: NonNullable<ReturnType<typeof replay>> }) {
+function TurnLine({ st, bot }: { st: NonNullable<ReturnType<typeof replay>>; bot: boolean }) {
   const led = st.current[0]?.card[0]
   const canFollow = !!led && st.left[st.turn].some((c) => c[0] === led)
   return (
     <p className="turn-line" dir="rtl">
       תור: <strong>{seatName[st.turn]}</strong>
-      {!led
-        ? ' · מוביל ללקיחה – אפשר כל קלף'
-        : canFollow
-          ? ` · חובה לשרת ${suitSym(led)} (הובלה של ${seatName[st.current[0].seat]})`
-          : ` · אין לו ${suitSym(led)} – אפשר כל קלף`}
+      {bot ? (
+        <span className="bot-thinking"> · 🤖 חושב…</span>
+      ) : !led ? (
+        ' · מוביל ללקיחה – אפשר כל קלף'
+      ) : canFollow ? (
+        ` · חובה לשרת ${suitSym(led)} (הובלה של ${seatName[st.current[0].seat]})`
+      ) : (
+        ` · אין לו ${suitSym(led)} – אפשר כל קלף`
+      )}
     </p>
   )
 }
@@ -557,7 +633,16 @@ const HCP: Record<string, number> = { A: 4, K: 3, Q: 2, J: 1 }
 const hcp = (hand: string[]) => [...hand.join('')].reduce((n, r) => n + (HCP[r] ?? 0), 0)
 
 /** Contract, dealer, vulnerability, lead, the whole auction and every hand's points and shape. */
-function BoardInfo(p: { board: Board; deal: Hands; random: Seat[]; contract: string; declarer: Seat; lead: string }) {
+function BoardInfo(p: {
+  board: Board
+  deal: Hands
+  random: Seat[]
+  /** Hands the person can't see yet: their points and shape stay hidden too. */
+  hidden: Seat[]
+  contract: string
+  declarer: Seat
+  lead: string
+}) {
   const { board } = p
   const cols: Seat[] = ['W', 'N', 'E', 'S']
   const cells: (string | null)[] = board.dealer ? [...Array(cols.indexOf(board.dealer)).fill(null), ...board.auction] : []
@@ -640,9 +725,9 @@ function BoardInfo(p: { board: Board; deal: Hands; random: Seat[]; contract: str
                 {seatName[s]}
                 {p.random.includes(s) && <span className="muted-note"> (אקראי)</span>}
               </th>
-              <td>{hcp(p.deal[s])}</td>
+              <td>{p.hidden.includes(s) ? '?' : hcp(p.deal[s])}</td>
               {p.deal[s].map((h, i) => (
-                <td key={i}>{h.length}</td>
+                <td key={i}>{p.hidden.includes(s) ? '?' : h.length}</td>
               ))}
             </tr>
           ))}

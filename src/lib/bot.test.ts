@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import { auctionLimits, fitsLimits } from './auction'
+import { chooseCard, playerOf, sampleDeals, seenBy, topOfSequence } from './bot'
+import { replay, type Deal } from './play'
+
+// N: ♠AKQJ ♥AKQ ♦AKQ ♣AKQ – E/W/S filled so every seat has 13.
+const deal: Deal = {
+  hands: {
+    N: ['AKQJ', 'AKQ', 'AKQ', 'AKQ'],
+    E: ['T98', 'JT98', 'JT9', 'JT9'],
+    S: ['765', '765', '8765', '876'],
+    W: ['432', '432', '432', '5432'],
+  },
+  random: [],
+  fromSolution: [],
+}
+
+describe('seenBy / playerOf', () => {
+  it('declarer sees dummy, a defender sees it only after the lead', () => {
+    const before = replay(deal, '3N', 'S', [])
+    const after = replay(deal, '3N', 'S', ['S2'])
+    expect(seenBy('S', 'S', before).sort()).toEqual(['N', 'S'])
+    expect(seenBy('W', 'S', before)).toEqual(['W'])
+    expect(seenBy('E', 'S', after).sort()).toEqual(['E', 'N'])
+    expect(playerOf('N', 'S')).toBe('S')
+    expect(playerOf('E', 'S')).toBe('E')
+  })
+})
+
+describe('sampleDeals', () => {
+  it('keeps what the player sees and deals only the unseen cards', () => {
+    const st = replay(deal, '3N', 'S', ['S2'])
+    let seed = 1
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const deals = sampleDeals(st, 'S', 'S', {}, 20, rnd)
+    expect(deals.length).toBe(20)
+    for (const d of deals) {
+      expect(d.S).toEqual(st.left.S)
+      expect(d.N).toEqual(st.left.N)
+      expect(d.E.length).toBe(13)
+      expect(d.W.length).toBe(12)
+      expect([...d.E, ...d.W].sort()).toEqual([...st.left.E, ...st.left.W].sort())
+    }
+    // The unseen cards really are shuffled.
+    expect(new Set(deals.map((d) => d.E.join())).size).toBeGreaterThan(1)
+  })
+
+  it('a seat that showed out of a suit gets none of it', () => {
+    const d: Deal = {
+      hands: {
+        N: ['AKQJ', 'AKQ', 'AKQ', 'AKQ'],
+        E: ['T98', 'JT98', 'JT987', '2'],
+        S: ['765', '765', '65', '87653'],
+        W: ['432', '432', '432', 'JT94'],
+      },
+      random: [],
+      fromSolution: [],
+    }
+    // W leads ♣J, E follows ♣2; on ♣K E shows out.
+    const st = replay(d, '3N', 'S', ['CJ', 'CA', 'C2', 'C3', 'CK', 'S8', 'C5', 'C4'])
+    expect(st.turn).toBe('N')
+    const deals = sampleDeals(st, 'S', 'S', {}, 15)
+    expect(deals.length).toBe(15)
+    for (const x of deals) expect(x.E.some((c) => c[0] === 'C')).toBe(false)
+  })
+
+  it('prefers deals that fit the auction', () => {
+    // S opened 1NT (15–17 balanced): E, a defender, deals S's unseen cards to fit it.
+    const d: Deal = {
+      hands: {
+        N: ['T98', 'JT98', 'JT9', 'JT9'],
+        E: ['765', '765', '8765', '876'],
+        S: ['AKQJ', 'AK', '432', 'K432'],
+        W: ['432', 'Q432', 'AKQ', 'AQ5'],
+      },
+      random: [],
+      fromSolution: [],
+    }
+    const limits = auctionLimits('S', ['1N', 'P', '3N', 'P', 'P', 'P'])
+    const st = replay(d, '3N', 'S', ['H2'])
+    const deals = sampleDeals(st, 'E', 'S', limits, 10)
+    expect(deals.length).toBe(10)
+    for (const x of deals) {
+      const hand = [...'SHDC'].map((s) => x.S.filter((c) => c[0] === s).map((c) => c[1]).join(''))
+      expect(fitsLimits(hand, limits.S!)).toBe(true)
+    }
+  })
+})
+
+describe('chooseCard', () => {
+  it('first the card that reaches the goal on most deals, then most tricks', () => {
+    // need 2: SA reaches it on 2 of 3, SK on 1 of 3 but more tricks in total.
+    const results = [
+      { SA: 2, SK: 1 },
+      { SA: 2, SK: 4 },
+      { SA: 1, SK: 1 },
+    ]
+    expect(chooseCard(results, ['SA', 'SK'], 2)).toBe('SA')
+    expect(chooseCard(results, ['SA', 'SK'], 9)).toBe('SK')
+  })
+
+  it('the lowest of equal cards', () => {
+    expect(chooseCard([{ S9: 3, S4: 3, H2: 1 }], ['S9', 'S4', 'H2'], 3)).toBe('S4')
+  })
+})
+
+describe('topOfSequence', () => {
+  it('leads the top of touching equal cards, played cards counting as touching', () => {
+    const hand = ['SK', 'SQ', 'SJ', 'S5']
+    expect(topOfSequence('SJ', hand, new Set(), () => true)).toBe('SK')
+    expect(topOfSequence('S5', hand, new Set(), () => true)).toBe('S5')
+    expect(topOfSequence('SJ', ['SK', 'SJ'], new Set(['SQ']), () => true)).toBe('SK')
+    expect(topOfSequence('SJ', hand, new Set(), (c) => c !== 'SK')).toBe('SQ')
+  })
+})
