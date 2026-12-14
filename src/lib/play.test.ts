@@ -275,3 +275,19 @@ describe('the play as an answer', () => {
     expect(text).toContain('1. מערב ♥Q, צפון ♥4, מזרח ♥10, דרום ♥A – זוכה דרום')
   })
 })
+
+describe('maskPlayed: cards named in words', () => {
+  it('keeps "the queen of spades" unmasked', () => {
+    const b = {
+      ...emptyBoard(),
+      contract: '4H',
+      declarer: 'S' as const,
+      lead: 'SK',
+      text: 'West leads the king, ace and queen of spades. Then the queen of spades again.',
+      hands: { N: ['J4', 'QJT93', 'K54', 'K72'], S: ['976', 'A85', 'AQ3', 'AJ53'] },
+    }
+    expect(maskPlayed(b, ['SK', 'S4', 'S3', 'S6', 'SA', 'SJ', 'S5', 'S7', 'SQ', 'H9', 'S8', 'S9'])).toEqual(
+      ['SK', 'S4', 'Sx', 'S6', 'SA', 'SJ', 'Sx', 'S7', 'SQ', 'H9', 'Sx', 'S9'],
+    )
+  })
+})

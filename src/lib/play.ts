@@ -137,6 +137,10 @@ export function maskPlayed(b: Board, played: string[]): string[] {
       (m) => SUIT_LETTERS['♠♥♦♣'.indexOf(m[1])] + (m[2] === '10' ? 'T' : m[2]),
     ),
   )
+  // Named in words too: "the queen of spades", "the eight of clubs".
+  const RANK_WORD: Record<string, string> = { ace: 'A', king: 'K', queen: 'Q', jack: 'J', knave: 'J', ten: 'T', nine: '9', eight: '8', seven: '7', six: '6', five: '5', four: '4', three: '3', two: '2' } // prettier-ignore
+  for (const m of b.text.matchAll(/\b(ace|king|queen|jack|knave|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s?\b/gi))
+    named.add(m[2][0].toUpperCase() + RANK_WORD[m[1].toLowerCase()])
   if (b.lead) named.add(b.lead)
   const trump = trumpOf(b.contract)
   return played.map((c, i) => {
