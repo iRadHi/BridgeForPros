@@ -78,4 +78,17 @@ describe('boardProblems', () => {
     b.hands.S = ['AKQ6', 'A7', 'AJ965', 'Q8']
     expect(boardProblems(b)).toEqual([])
   })
+  it("flags a lead that isn't in the leader's hand", () => {
+    const b = emptyBoard()
+    b.contract = '3N'
+    b.declarer = 'S'
+    b.lead = 'HQ'
+    b.hands.S = ['AKQ6', 'AQ7', 'AJ96', 'Q8']
+    expect(boardProblems(b).some((p) => p.includes('הובלה'))).toBe(true)
+    b.hands.S = ['AKQ6', 'A87', 'AJ96', 'Q8']
+    b.hands.W = ['J', 'KJ', 'KQT87', 'AKJT9']
+    expect(boardProblems(b).some((p) => p.includes('הובלה'))).toBe(true)
+    b.hands.W = ['J', 'QJ', 'KQT87', 'AKJT9']
+    expect(boardProblems(b)).toEqual([])
+  })
 })

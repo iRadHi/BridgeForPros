@@ -61,7 +61,9 @@ export function completeDeal(b: Board, solution?: Board['hands'] | null, rnd: ()
   // Cards the question says hidden seats already played go to those seats. A masked one ('Sx': a
   // small spade) is the lowest spade not shown – never higher than the real one, so no trick changes
   // hands. A seat that showed out of a suit gets no more cards of it.
-  const played = b.played?.length && b.contract && b.declarer ? b.played : []
+  // (No position given: the opening lead alone – its card belongs to the leader.)
+  const given = b.played?.length ? b.played : b.lead ? [b.lead] : []
+  const played = b.contract && b.declarer ? given : []
   const seats = played.length ? seatsOfPlay(b.contract, b.declarer!, played) : []
   let free = leftOver(b.hands).filter((c) => !played.includes(c))
   const forced: Partial<Record<Seat, string[]>> = {}

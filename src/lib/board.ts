@@ -160,6 +160,16 @@ export function boardProblems(b: Board): string[] {
       }
     })
   }
+  // The opening lead is made by the player left of declarer: it must be in that hand, not another.
+  if (b.lead && b.declarer) {
+    const leader = nextSeat(b.declarer)
+    const holder = seen.get(SUITS['SHDC'.indexOf(b.lead[0])] + b.lead[1])
+    const lead = `הובלה ${showLead(b.lead)}`
+    if (holder && holder !== leader)
+      out.push(`${lead}: הקלף ביד של ${seatName[holder]}, אבל מוביל ${seatName[leader]} (משמאל לכרוז)`)
+    else if (!holder && b.hands[leader])
+      out.push(`${lead}: הקלף לא ביד של ${seatName[leader]}, שמוביל (משמאל לכרוז)`)
+  }
   if (!Object.keys(b.hands).length) out.push('לא הוזנה אף יד')
   return out
 }

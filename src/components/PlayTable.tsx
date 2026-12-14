@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   SEATS,
   SUITS,
+  boardProblems,
   nextSeat,
   seatName,
   showAuction,
@@ -246,7 +247,14 @@ export default function PlayTable({
       </div>
 
       {!deal ? (
-        <p className="play-msg">אי אפשר לשחק את הבורד: הידיים שהוזנו לא תקינות (צריך 13 קלפים בכל יד, בלי כפילויות).</p>
+        <div className="play-msg" dir="rtl">
+          <p>אי אפשר לשחק את הבורד – יש בו סתירה שצריך לתקן:</p>
+          <ul>
+            {boardProblems(board).map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
       ) : !ready ? (
         <ContractPicker
           initial={contract}

@@ -77,6 +77,23 @@ describe('completeDeal with the solution', () => {
   })
 })
 
+describe('the opening lead', () => {
+  // 05/12 SET 1 Q1: 3NT by South, only North and East shown, West leads ♥Q.
+  const b: Board = {
+    ...board({ E: ['J873', 'K82', 'K4', 'J954'], N: ['A4', '74', 'AQJ865', 'K72'] }),
+    contract: '3N',
+    declarer: 'S',
+    lead: 'HQ',
+  }
+  it('a random deal gives the lead card to the leader (left of declarer)', () => {
+    for (let i = 0; i < 50; i++) {
+      const d = completeDeal(b)!
+      expect(d.hands.W[1]).toContain('Q')
+      expect(startOf(b, d, '3N', 'S')).toEqual(['HQ'])
+    }
+  })
+})
+
 describe('play', () => {
   // Each seat holds one full suit: N spades, E hearts, S diamonds, W clubs.
   const deal: Deal = {
