@@ -562,6 +562,7 @@ export default function HomeworkEditor() {
           {tasks.map((t) => (
             <SectionEditor
               key={t.id}
+              homeworkTitle={hw.title ?? ''}
               task={t}
               questions={questions.filter((q) => q.task_id === t.id).sort((a, b) => a.position - b.position)}
               solutions={solutions}

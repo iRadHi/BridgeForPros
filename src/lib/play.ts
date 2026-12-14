@@ -4,7 +4,7 @@
  *
  * A card is suit letter + rank: 'SA', 'HT', 'C2'. Hands use the Board format: 4 holdings ♠♥♦♣.
  */
-import { RANKS, SEATS, boardProblems, nextSeat, type Board, type Seat, type Vul } from './board'
+import { RANKS, SEATS, boardProblems, nextSeat, seatName, type Board, type Seat, type Vul } from './board'
 
 export const SUIT_LETTERS = 'SHDC'
 export type Hands = Record<Seat, string[]>
@@ -303,4 +303,38 @@ export function playablePrefix(deal: Deal, contract: string, declarer: Seat, car
 export function startOf(b: Board, deal: Deal, contract: string, declarer: Seat, real?: string[]) {
   const seq = !deal.random.length && real?.length ? real : b.played?.length ? b.played : b.lead ? [b.lead] : []
   return playablePrefix(deal, contract, declarer, seq)
+}
+
+/**
+ * Which side the question puts the player on: 'declarer' or 'defence', read from its text
+ * ("against your contract" / "plan the play" vs "partner leads" / "plan the defence").
+ */
+export function questionSide(text: string): 'declarer' | 'defence' {
+  if (/against your|your contract|plan the play/i.test(text)) return 'declarer'
+  if (/defen|against (south|north|east|west)|you lead|partner leads|should (west|east) play/i.test(text)) return 'defence'
+  return 'declarer'
+}
+
+const SYM: Record<string, string> = { S: '♠', H: '♥', D: '♦', C: '♣' }
+const showPlayed = (c: string) => SYM[c[0]] + (c[1] === 'T' ? '10' : c[1])
+
+/** The play as an answer to write: the result, then every trick in order with its winner. */
+export function playText(
+  contract: string,
+  declarer: Seat,
+  tricks: { cards: PlayedCard[]; winner: Seat }[],
+  declarerTricks: number,
+): string {
+  const diff = declarerTricks - (Number(contract[0]) + 6)
+  const strain = contract[1] === 'N' ? 'NT' : SYM[contract[1]]
+  const result = diff === 0 ? 'בוצע בדיוק' : diff > 0 ? `בוצע +${diff}` : `נכשל ב-${-diff}`
+  const lines = tricks.map(
+    (t, i) =>
+      `${i + 1}. ${t.cards.map((p) => `${seatName[p.seat]} ${showPlayed(p.card)}`).join(', ')} – זוכה ${seatName[t.winner]}`,
+  )
+  return [
+    `שיחקתי את הבורד: ${contract[0]}${strain}${contract.slice(2)} של ${seatName[declarer]} – ${result} (${declarerTricks} לקיחות לכרוז).`,
+    'מהלך המשחק:',
+    ...lines,
+  ].join('\n')
 }

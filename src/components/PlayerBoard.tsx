@@ -13,11 +13,17 @@ export default function PlayerBoard({
   q,
   solution,
   onFixed,
+  onAnswer,
+  heading,
 }: {
   q: Question
   /** The question's solution – present only once the player may see it (RLS). */
   solution?: Solution
   onFixed: (b: Board) => void
+  /** The answer can still be written: the play table may write the play as the answer. */
+  onAnswer?: (text: string) => void
+  /** Which homework, SET and question – shown on the play table. */
+  heading?: string
 }) {
   const [step, setStep] = useState<'view' | 'compare' | 'fix' | 'sent'>('view')
   const [note, setNote] = useState('')
@@ -52,7 +58,14 @@ export default function PlayerBoard({
         ▶ שחק את הבורד
       </button>
       {playing && (
-        <PlayTable board={board} solution={solution?.board} solver={!!solution} onClose={() => setPlaying(false)} />
+        <PlayTable
+          board={board}
+          solution={solution?.board}
+          solver={!!solution}
+          onClose={() => setPlaying(false)}
+          onAnswer={onAnswer}
+          heading={heading}
+        />
       )}
       <details className="player-board">
         <summary>

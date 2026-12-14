@@ -14,7 +14,18 @@ import {
   type Seat,
 } from '../lib/board'
 import { analyse } from '../lib/dd'
-import { SUIT_LETTERS, completeDeal, legalCards, replay, scoreResult, startOf, type Hands, type PlayedCard } from '../lib/play'
+import {
+  SUIT_LETTERS,
+  completeDeal,
+  legalCards,
+  playText,
+  questionSide,
+  replay,
+  scoreResult,
+  startOf,
+  type Hands,
+  type PlayedCard,
+} from '../lib/play'
 
 /** Who the person at the table plays; the solver plays the rest. */
 type Mode = 'all' | 'declarer' | 'defence'
@@ -89,6 +100,8 @@ export default function PlayTable({
   solver,
   onClose,
   onSavePosition,
+  onAnswer,
+  heading,
 }: {
   board: Board
   /** The solution's diagram (hands + the real cards played) – only for someone allowed to see the solution. */
@@ -98,10 +111,16 @@ export default function PlayTable({
   onClose: () => void
   /** Coach only: save the cards played so far as the question's position (undefined = clear). */
   onSavePosition?: (played: string[] | undefined) => void
+  /** The player may still answer: write the play as the answer (offered when the board succeeded). */
+  onAnswer?: (text: string) => void
+  /** Which homework, SET and question this is. */
+  heading?: string
 }) {
   const [deal, setDeal] = useState(() => completeDeal(board, solution?.hands))
   /** null = at the question's position. */
   const [moves, setMoves] = useState<string[] | null>(null)
+  /** The furthest line played: going back keeps it, so forward can replay it. */
+  const [line, setLine] = useState<string[]>([])
   const [contract, setContract] = useState(board.contract)
   const [declarer, setDeclarer] = useState<Seat | null>(board.declarer)
   const [mode, setMode] = useState<Mode>('all')
@@ -162,30 +181,45 @@ export default function PlayTable({
     }
   }, [canSolve, st, posKey, contract, declarer])
 
+  /** Cards ahead of this position on the line played before (after going back). */
+  const ahead = line.length > played.length && line.slice(0, played.length).join() === posKey ? line.slice(played.length) : []
+  /** Play a card; a card off the line played before starts a new line (and drops the old marks). */
+  const advance = (card: string) => {
+    const n = played.length
+    const p = [...played, card]
+    if (ahead[0] !== card) {
+      setLine(p)
+      setMarks((m) => Object.fromEntries(Object.entries(m).filter(([i]) => Number(i) < n)))
+    }
+    setMoves(p)
+  }
   const playCard = (card: string) => {
+    advance(card)
     if (here && bestValue !== null && bestCard && !auto(st!.turn)) {
       const cost = Math.abs(bestValue - here[card])
       setMarks((m) => ({ ...m, [played.length]: { cost, best: bestCard } }))
     }
-    setMoves([...played, card])
   }
 
   // The solver's seats play the best card (the lowest of equals), a moment after the position settles.
   useEffect(() => {
     if (!st || st.done || !auto(st.turn) || !bestCard) return
-    const t = window.setTimeout(() => setMoves([...played, bestCard]), 600)
+    const t = window.setTimeout(() => advance(bestCard), 600)
     return () => window.clearTimeout(t)
   })
 
-  const goTo = (p: string[] | null) => {
-    const n = (p ?? start).length
-    setMarks((m) => Object.fromEntries(Object.entries(m).filter(([i]) => Number(i) < n)))
-    setMoves(p)
-  }
+  const goTo = (p: string[] | null) => setMoves(p)
   /** Back to the last card the person played (the solver's replies go too). */
   const undo = () => {
     const p = played.slice(0, -1)
     while (p.length > floor && auto(replay(deal!, contract, declarer!, p).turn)) p.pop()
+    goTo(p)
+  }
+  /** Forward along the line played before: the next card the person played (and the solver's replies). */
+  const redo = () => {
+    const p = [...played, ahead[0]]
+    let i = 1
+    while (i < ahead.length && auto(replay(deal!, contract, declarer!, p).turn)) p.push(ahead[i++])
     goTo(p)
   }
   const lastMark = marks[played.length - 1]
@@ -200,6 +234,7 @@ export default function PlayTable({
     <div className="play-overlay" role="dialog" aria-modal="true">
       <div className="play-bar">
         <div className="play-info">
+          {heading && <span className="play-heading">{heading}</span>}
           {ready ? (
             <>
               <strong className="play-contract">
@@ -207,11 +242,7 @@ export default function PlayTable({
               </strong>{' '}
               <span>· {seatName[declarer!]}</span>
               {hints && bestValue !== null && <span className="play-tricks">צפי לכרוז: {bestValue}</span>}
-              {st && (
-                <span className="play-tricks">
-                  כרוז {st.declarerTricks} · מגנים {st.tricks.length - st.declarerTricks}
-                </span>
-              )}
+              {st && <TrickPiles decl={st.declarerTricks} def={st.tricks.length - st.declarerTricks} />}
             </>
           ) : (
             <strong>שחק את הבורד</strong>
@@ -228,6 +259,15 @@ export default function PlayTable({
                 onClick={undo}
               >
                 ↶
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                title="קדימה"
+                disabled={!ahead.length}
+                onClick={redo}
+              >
+                ↷
               </button>
               <button
                 type="button"
@@ -285,6 +325,8 @@ export default function PlayTable({
                 className="link"
                 onClick={() => {
                   setDeal(completeDeal(board, solution?.hands))
+                  setLine([])
+                  setMarks({})
                   goTo(null)
                 }}
               >
@@ -376,14 +418,7 @@ export default function PlayTable({
               })}
               <Trick st={st!} declarer={declarer!} contract={contract} vulSeat={vulSeat} random={deal.random} />
               <div className="table-corner tricks-box" dir="rtl">
-                <div>
-                  <b>{st!.declarerTricks}</b>
-                  <span>כרוז</span>
-                </div>
-                <div>
-                  <b>{st!.tricks.length - st!.declarerTricks}</b>
-                  <span>מגנים</span>
-                </div>
+                <TrickPiles decl={st!.declarerTricks} def={st!.tricks.length - st!.declarerTricks} />
                 <div className="corner-contract" dir="ltr">
                   <ContractText c={contract} /> {declarer}
                 </div>
@@ -401,6 +436,14 @@ export default function PlayTable({
               history={st!.tricks}
               marks={marks}
               onAgain={() => goTo(null)}
+              success={(mode === 'all' ? questionSide(board.text) : mode) === 'declarer' ? 'made' : 'down'}
+              onAnswer={
+                onAnswer &&
+                (() => {
+                  onAnswer(playText(contract, declarer!, st!.tricks, st!.declarerTricks))
+                  onClose()
+                })
+              }
             />
           )}
         </>
@@ -468,6 +511,22 @@ function Trick({
       {!st.current.length && !st.tricks.length && (
         <span className="center-hint">הובלה: {seatName[nextSeat(declarer)]}</span>
       )}
+    </div>
+  )
+}
+
+/** Tricks as at the table: a standing card for declarer's side, a lying one for the defence. */
+function TrickPiles({ decl, def }: { decl: number; def: number }) {
+  return (
+    <div className="trick-piles" dir="rtl">
+      <span className="pile up" title="לקיחות הכרוז">
+        <b>{decl}</b>
+        <small>כרוז</small>
+      </span>
+      <span className="pile down" title="לקיחות המגנים">
+        <b>{def}</b>
+        <small>מגנים</small>
+      </span>
     </div>
   )
 }
@@ -596,6 +655,9 @@ function Result(p: {
   history: { cards: PlayedCard[]; winner: Seat }[]
   marks: Record<number, Mark>
   onAgain: () => void
+  /** What counts as success for the player's side. */
+  success: 'made' | 'down'
+  onAnswer?: () => void
 }) {
   const { diff, score } = scoreResult(p.contract, p.declarer, p.board.vul, p.tricks)
   const judged = Object.values(p.marks)
@@ -637,7 +699,12 @@ function Result(p: {
           </li>
         ))}
       </ol>
-      <button type="button" className="gold" onClick={p.onAgain}>
+      {p.onAnswer && (diff >= 0) === (p.success === 'made') && (
+        <button type="button" className="gold" onClick={p.onAnswer}>
+          ✍ הפוך את המשחק לתשובה
+        </button>
+      )}
+      <button type="button" className={p.onAnswer ? 'secondary' : 'gold'} onClick={p.onAgain}>
         שחק שוב
       </button>
     </div>

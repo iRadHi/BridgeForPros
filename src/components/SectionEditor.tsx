@@ -24,6 +24,8 @@ export interface NewImage {
 }
 
 interface Props {
+  /** The homework's title – shown on the play table. */
+  homeworkTitle: string
   task: Task
   questions: Question[]
   solutions: Map<string, Solution>
@@ -311,6 +313,7 @@ export default function SectionEditor(p: Props) {
           key={open.id + open.image_paths.join()}
           q={open}
           n={p.questions.indexOf(open) + 1}
+          heading={`${p.homeworkTitle} · ${p.task.title} · שאלה ${p.questions.indexOf(open) + 1}`}
           solution={p.solutions.get(open.id)}
           fixes={p.fixes.filter((f) => f.question_id === open.id)}
           disabled={p.disabled}
@@ -394,6 +397,7 @@ function QuestionTile({
 function QuestionSheet(p: {
   q: Question
   n: number
+  heading: string
   solution: Solution | undefined
   fixes: BoardFix[]
   disabled: boolean
@@ -456,6 +460,7 @@ function QuestionSheet(p: {
           solver
           onClose={() => setPlaying(false)}
           onSavePosition={(played) => p.onSavePosition(p.q, played)}
+          heading={p.heading}
         />
       )}
       {p.fixes.length > 0 && (

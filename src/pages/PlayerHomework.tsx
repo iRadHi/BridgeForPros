@@ -421,6 +421,15 @@ export default function PlayerHomework() {
                             q={q}
                             solution={solution}
                             onFixed={(b) => setQuestions((qs) => qs.map((x) => (x.id === q.id ? { ...x, board: b } : x)))}
+                            heading={`${hw.title} · ${t.title} · שאלה ${i + 1}`}
+                            onAnswer={
+                              a?.grade || seen
+                                ? undefined
+                                : (text) => {
+                                    const before = (drafts.get(q.id) ?? '').trim()
+                                    typeAnswer(q.id, before ? `${before}\n\n${text}` : text)
+                                  }
+                            }
                           />
                         )}
                         <textarea

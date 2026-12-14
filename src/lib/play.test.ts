@@ -4,6 +4,8 @@ import {
   completeDeal,
   legalCards,
   maskPlayed,
+  playText,
+  questionSide,
   replay,
   scoreResult,
   seatsOfPlay,
@@ -219,5 +221,34 @@ describe('the position players see before the solution', () => {
     expect(startOf(pub, realDeal, '3N', 'S', real)).toEqual(real)
     const randomDeal = completeDeal(pub)!
     expect(startOf(pub, randomDeal, '3N', 'S', real)).not.toContain('H8')
+  })
+})
+
+describe('the play as an answer', () => {
+  it('reads which side the question puts you on', () => {
+    expect(questionSide("Your partner leads the queen of hearts against South's contract of three no trumps.")).toBe('defence')
+    expect(questionSide('West leads the queen of hearts against your five club contract. How do you plan the play?')).toBe(
+      'declarer',
+    )
+  })
+  it('writes the result and every trick with its winner', () => {
+    const text = playText(
+      '3N',
+      'S',
+      [
+        {
+          cards: [
+            { seat: 'W', card: 'HQ' },
+            { seat: 'N', card: 'H4' },
+            { seat: 'E', card: 'HT' },
+            { seat: 'S', card: 'HA' },
+          ],
+          winner: 'S',
+        },
+      ],
+      9,
+    )
+    expect(text).toContain('3NT של דרום – בוצע בדיוק')
+    expect(text).toContain('1. מערב ♥Q, צפון ♥4, מזרח ♥10, דרום ♥A – זוכה דרום')
   })
 })

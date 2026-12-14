@@ -1866,6 +1866,11 @@ table.auction td.red {
   align-items: baseline;
   gap: 2px 8px;
 }
+.play-heading {
+  flex-basis: 100%;
+  font-size: 0.8em;
+  color: var(--gold);
+}
 .play-contract {
   font-size: 1.25em;
   color: white;
@@ -2221,19 +2226,83 @@ button.pcard.mini {
   gap: 6px;
   font-size: 0.75em;
 }
-.tricks-box > div:not(.corner-contract) {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 46px;
-  padding: 4px 6px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid #2d6a4c;
+/* Tricks as at the table: standing card = declarer's side, lying card = the defence. */
+.trick-piles {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
 }
-.tricks-box b {
-  font-size: 1.8em;
-  color: white;
+.pile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 2px solid white;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.16) 0 3px, transparent 3px 7px),
+    linear-gradient(#b8893f, #8a5f22);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+.pile.up {
+  width: 30px;
+  height: 42px;
+}
+.pile.down {
+  width: 42px;
+  height: 30px;
+}
+.pile b {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: white;
+  color: #111;
+  font-size: 13px;
+}
+.pile small {
+  position: absolute;
+  top: 100%;
+  margin-top: 2px;
+  font-size: 9px;
+  color: var(--gold-soft);
+  white-space: nowrap;
+}
+.play-bar .trick-piles {
+  padding-bottom: 10px;
+}
+.play-bar .pile.up {
+  width: 22px;
+  height: 30px;
+}
+.play-bar .pile.down {
+  width: 30px;
+  height: 22px;
+}
+.play-bar .pile b {
+  min-width: 18px;
+  height: 18px;
+  font-size: 11px;
+}
+.tricks-box .trick-piles {
+  margin-bottom: 14px;
+}
+.tricks-box .pile.up {
+  width: 42px;
+  height: 60px;
+}
+.tricks-box .pile.down {
+  width: 60px;
+  height: 42px;
+}
+.tricks-box .pile b {
+  min-width: 28px;
+  height: 28px;
+  font-size: 16px;
+}
+.tricks-box .pile small {
+  font-size: 11px;
 }
 .corner-contract {
   padding: 4px 10px;
