@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { auctionLimits, fitsLimits } from './auction'
 import { emptyBoard, handSize, type Board } from './board'
 import {
   completeDeal,
@@ -93,6 +94,28 @@ describe('the opening lead', () => {
       expect(d.hands.W[1]).toContain('Q')
       expect(startOf(b, d, '3N', 'S')).toEqual(['HQ'])
     }
+  })
+  it("the random hands fit the auction: South's 1NT opening is 15-17 balanced", () => {
+    const withAuction: Board = { ...b, dealer: 'S', auction: ['1N', 'P', '3N', 'P', 'P', 'P'] }
+    for (let i = 0; i < 20; i++) {
+      const d = completeDeal(withAuction)!
+      expect(d.fitsAuction).toBe(true)
+      expect(fitsLimits(d.hands.S, auctionLimits('S', withAuction.auction).S!)).toBe(true)
+      expect(d.hands.W[1]).toContain('Q')
+    }
+  })
+  it('falls back to a plain random deal when no hand can fit the auction', () => {
+    // North shown with every honour but a few: South cannot have the 15-17 its 1NT promises.
+    const impossible: Board = {
+      ...board({ N: ['AKQJ', 'AKQJ', 'AKQ', 'AK'], E: ['5432', '5432', '543', '32'] }),
+      contract: '3N',
+      declarer: 'S',
+      dealer: 'S',
+      auction: ['1N', 'P', '3N', 'P', 'P', 'P'],
+    }
+    const d = completeDeal(impossible)!
+    expect(d.fitsAuction).toBe(false)
+    expect(handSize(d.hands.S)).toBe(13)
   })
 })
 

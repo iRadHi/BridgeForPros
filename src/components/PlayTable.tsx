@@ -319,7 +319,12 @@ export default function PlayTable({
           )}
           {deal.random.length > 0 && (
             <p className="play-note">
-              הידיים של {deal.random.map((s) => seatName[s]).join(' ו')} לא מופיעות בשאלה וחולקו באקראי.{' '}
+              הידיים של {deal.random.map((s) => seatName[s]).join(' ו')} לא מופיעות בשאלה וחולקו באקראי
+              {deal.fitsAuction === true
+                ? ' – בהתאם למכרז (נקודות ואורכי סדרות).'
+                : deal.fitsAuction === false
+                  ? ' – לא נמצאה חלוקה שמתאימה למכרז.'
+                  : '.'}{' '}
               <button
                 type="button"
                 className="link"

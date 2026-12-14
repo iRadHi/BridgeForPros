@@ -4,6 +4,7 @@
  *
  * A card is suit letter + rank: 'SA', 'HT', 'C2'. Hands use the Board format: 4 holdings ♠♥♦♣.
  */
+import { auctionLimits, fitsLimits } from './auction'
 import { RANKS, SEATS, boardProblems, nextSeat, seatName, type Board, type Seat, type Vul } from './board'
 
 export const SUIT_LETTERS = 'SHDC'
@@ -17,7 +18,12 @@ export interface Deal {
   fromSolution: Seat[]
   /** The solution's hands were placed on the hidden seats by where they sit in its diagram – a guess to check. */
   byPlace?: boolean
+  /** The auction limited the random hands: true = they fit it, false = no fitting deal was found. */
+  fitsAuction?: boolean
 }
+
+/** Tries to deal random hands that fit the auction before giving up on it. */
+const AUCTION_TRIES = 20000
 
 /** Where a seat sits in a diagram: row (top to bottom), then column (left to right). */
 const PLACE: Record<Seat, [number, number]> = { N: [0, 1], W: [1, 0], E: [1, 2], S: [2, 1] }
@@ -82,14 +88,19 @@ export function completeDeal(b: Board, solution?: Board['hands'] | null, rnd: ()
     if (c[0] !== led) (voids[s] ??= new Set()).add(led)
   })
 
+  // The hidden hands should fit the bidding (natural meanings): points and suit lengths.
+  const fromAuction = b.dealer && b.auction.length ? auctionLimits(b.dealer, b.auction) : {}
+  const limited = missing.filter((s) => fromAuction[s])
+  const auctionTries = limited.length ? AUCTION_TRIES : 0
+
   for (let attempt = 0; ; attempt++) {
     const rest = [...free]
     for (let i = rest.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1))
       ;[rest[i], rest[j]] = [rest[j], rest[i]]
     }
-    // Most constrained seat first; after many failed tries, give up on the voids.
-    const strict = attempt < 50
+    // Most constrained seat first; after many failed tries give up on the auction, then on the voids.
+    const strict = attempt < auctionTries + 50
     const order = [...missing].sort((a, z) => (voids[z]?.size ?? 0) - (voids[a]?.size ?? 0))
     const hands = {} as Hands
     let ok = true
@@ -102,8 +113,14 @@ export function completeDeal(b: Board, solution?: Board['hands'] | null, rnd: ()
       hands[s] = toHand(own)
     }
     if (!ok && strict) continue
+    if (attempt < auctionTries && !limited.every((s) => fitsLimits(hands[s], fromAuction[s]!))) continue
     for (const s of SEATS) if (b.hands[s]) hands[s] = b.hands[s]!
-    return { hands, random: missing, fromSolution: [] }
+    return {
+      hands,
+      random: missing,
+      fromSolution: [],
+      ...(limited.length ? { fitsAuction: attempt < auctionTries } : {}),
+    }
   }
 }
 
