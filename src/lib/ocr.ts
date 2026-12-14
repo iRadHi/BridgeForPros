@@ -764,11 +764,35 @@ function readContractText(text: string): { contract: string; declarer: Seat | nu
   }
 }
 
-function readLead(text: string): string {
-  const w = /leads? the (ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s/i.exec(text)
-  if (w) return SUITWORD[w[2].toLowerCase()] + RANKWORD[w[1].toLowerCase()]
-  const s = /leads? the ([♠♥♦♣])\s?(10|[AKQJ2-9])\b/.exec(text)
-  return s ? 'SHDC'[SUITS.indexOf(s[1] as (typeof SUITS)[number])] + (s[2] === '10' ? 'T' : s[2]) : ''
+const CARD = String.raw`([♠♥♦♣])\s?(10|[AKQJ2-9])\b`
+const WORDCARD = String.raw`(ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s?\b`
+const LEADVERB = String.raw`\b(?:leads?|led|leading|tries|try|opens?|starts?)\s+(?:with\s+|off\s+)?(?:the\s+)?`
+/** Stated outright ("♠Q led", "Opening lead: ♥J"), then said in the text ("West leads the ♣10", "the ♦K lead"). */
+const LEAD_LABEL = [new RegExp(CARD + String.raw`\s*(?:is\s+|was\s+)?led\b`, 'i'), new RegExp(String.raw`opening lead:?\s*(?:is\s+)?(?:the\s+)?` + CARD, 'i')]
+const LEAD_TEXT: [RegExp, 'sym' | 'word'][] = [
+  [new RegExp(LEADVERB + CARD, 'gi'), 'sym'],
+  [new RegExp(LEADVERB + WORDCARD, 'gi'), 'word'],
+  [new RegExp(String.raw`\bthe\s+` + CARD + String.raw`\s*lead\b`, 'gi'), 'sym'],
+  [new RegExp(String.raw`\bthe\s+` + WORDCARD + String.raw`\s*(?:is\s+|was\s+)?led\b`, 'gi'), 'word'],
+]
+
+const symCard = (suit: string, rank: string) => 'SHDC'[SUITS.indexOf(suit as (typeof SUITS)[number])] + (rank === '10' ? 'T' : rank.toUpperCase())
+const wordCard = (rank: string, suit: string) => SUITWORD[suit.toLowerCase()] + RANKWORD[rank.toLowerCase()]
+
+/** The opening lead in a question's text ('HQ'), '' = none found. The first lead mentioned wins. */
+export function readLead(text: string): string {
+  for (const re of LEAD_LABEL) {
+    const m = re.exec(text)
+    if (m) return symCard(m[1], m[2])
+  }
+  let best: { at: number; card: string } | null = null
+  for (const [re, kind] of LEAD_TEXT) {
+    re.lastIndex = 0
+    const m = re.exec(text)
+    if (m && (!best || m.index < best.at))
+      best = { at: m.index, card: kind === 'sym' ? symCard(m[1], m[2]) : wordCard(m[1], m[2]) }
+  }
+  return best?.card ?? ''
 }
 
 /** Ink bounding box inside a column range of a word (null = no ink). */
@@ -909,6 +933,8 @@ export async function createOcr(): Promise<Ocr> {
     const board = emptyBoard()
     board.source = 'ocr'
     const texts: string[] = []
+    // Lines anywhere on the page that mention the lead – it's often printed beside the diagram ("♠Q led").
+    const leadLines: string[] = []
     for (const img of images) {
       const { p, lines, hands, templates } = await readImage(img)
       const allText = lines.map((l) => l.t).join('\n')
@@ -938,6 +964,21 @@ export async function createOcr(): Promise<Ocr> {
         text = text.endsWith('-') ? text.slice(0, -1) + s : text ? text + ' ' + s : s
       }
       if (text) texts.push(text)
+      for (const l of lines) {
+        if (prose.includes(l) || !/\blead|\bled\b|\bstarts?\b|\btry\b|\btries\b/i.test(l.t)) continue
+        // With the line under it in the same column: the card may wrap ("you lead the / ♣Q").
+        const under = lines
+          .filter((x) => x.y0 > (l.y0 + l.y1) / 2 && x.y0 < l.y1 + (l.y1 - l.y0) && x.x0 < l.x1 && x.x1 > l.x0)
+          .sort((a, b) => a.y0 - b.y0)[0]
+        // Words inside the diagram aren't part of it: the OCR runs text beside a hand into the hand's line.
+        const outside = (w: Word) => !used.some((b) => w.x0 < b.x1 && w.x1 > b.x0 && w.y0 < b.y1 && w.y1 > b.y0)
+        leadLines.push(
+          [l, under]
+            .filter(Boolean)
+            .map((x) => fixSymbols(p, x!.words.filter(outside), templates))
+            .join(' '),
+        )
+      }
       if (!board.contract) {
         const c = readContractText(allText) ?? readContractText(text)
         if (c) {
@@ -955,7 +996,7 @@ export async function createOcr(): Promise<Ocr> {
       }
     }
     if (board.contract && !board.declarer) board.declarer = 'S'
-    board.lead = readLead(board.text)
+    board.lead = readLead(leadLines.join('\n')) || readLead(board.text)
     return board
   }
 

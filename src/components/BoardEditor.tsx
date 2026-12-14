@@ -59,9 +59,9 @@ function fromDraft(d: Draft): { board: Board | null; errors: string[] } {
   const auction = parseAuction(d.auction)
   if (auction.bad) errors.push(`הכרזה: לא הבנתי את "${auction.bad}"`)
   const contract = parseContract(d.contract)
-  if (contract === null) errors.push(`חוזה: לא הבנתי את "${d.contract}" (למשל 4♠ או 3NT)`)
+  if (contract === null) errors.push(`חוזה: לא הבנתי את "${d.contract}" (למשל 4S או 3NT)`)
   const lead = parseLead(d.lead)
-  if (lead === null) errors.push(`הובלה: לא הבנתי את "${d.lead}" (למשל ♥Q)`)
+  if (lead === null) errors.push(`הובלה: לא הבנתי את "${d.lead}" (למשל HQ = מלכה ♥)`)
   if (errors.length) return { board: null, errors }
   return {
     errors,
@@ -144,6 +144,7 @@ export default function BoardEditor(p: {
   const preview = fromDraft(d).board
   const problems = preview ? boardProblems(preview) : []
   if (p.board.auction.includes('?') && d.auction.includes('?')) problems.push('בהכרזה יש קריאות שלא זוהו (?) – תקנו אותן')
+  if (preview?.contract && !preview.lead) problems.push('אין הובלה – אם השאלה מציינת הובלה, הוסיפו אותה (למשל HQ)')
 
   const save = () => {
     const r = fromDraft(d)
@@ -170,6 +171,37 @@ export default function BoardEditor(p: {
                 ? '🛠 שחקן תיקן את הבורד – בדקו מול התמונה ושמרו'
                 : '✓ נבדק ונשמר')}
       </p>
+
+      <details className="format-help" open>
+        <summary>❓ איך כותבים בלי הסימנים ♠♥♦♣?</summary>
+        <ul>
+          <li>
+            סדרות באותיות אנגליות: <b dir="ltr">S</b> = ♠ ספייד · <b dir="ltr">H</b> = <span className="red">♥</span> הארט ·{' '}
+            <b dir="ltr">D</b> = <span className="red">♦</span> דיאמונד · <b dir="ltr">C</b> = ♣ קלאב · <b dir="ltr">NT</b> = ללא
+            שליט
+          </li>
+          <li>
+            קלפים: <b dir="ltr">A K Q J 10 9 8 7 6 5 4 3 2</b> (אפשר <b dir="ltr">T</b> במקום 10). אותיות קטנות או גדולות –
+            לא משנה.
+          </li>
+          <li>
+            <b>יד:</b> כל שורה כבר מסומנת בסדרה שלה – כותבים רק את הקלפים, למשל <b dir="ltr">AKJ105</b>. שורה ריקה = אין
+            קלפים בסדרה.
+          </li>
+          <li>
+            <b>הובלה:</b> סדרה וקלף – <b dir="ltr">HQ</b> = מלכה ♥, <b dir="ltr">S10</b> = עשר ♠ (גם <b dir="ltr">QH</b> או{' '}
+            <b dir="ltr">10S</b> בסדר).
+          </li>
+          <li>
+            <b>חוזה:</b> <b dir="ltr">4S</b> = <span dir="ltr">4♠</span>, <b dir="ltr">3NT</b> = 3 ללא שליט,{' '}
+            <b dir="ltr">4HX</b> = <span dir="ltr">4♥</span> מוכפל.
+          </li>
+          <li>
+            <b>הכרזה:</b> מהמחלק לפי הסדר, רווח בין הכרזות: <b dir="ltr">1S P 2D P 4S P P P</b> (P = פאס, X = כפל, XX =
+            רה-כפל).
+          </li>
+        </ul>
+      </details>
 
       <div className="hands-grid">
         {SEATS.map((s) => (
@@ -209,7 +241,7 @@ export default function BoardEditor(p: {
         <input
           dir="ltr"
           value={d.auction}
-          placeholder="1♠ Pass 2♦ Pass 2♠ Pass 4♠ Pass Pass Pass"
+          placeholder="1S P 2D P 2S P 4S P P P"
           onChange={(e) => set({ auction: e.target.value })}
         />
       </label>
@@ -220,7 +252,7 @@ export default function BoardEditor(p: {
       <div className="board-fields">
         <label>
           חוזה
-          <input dir="ltr" value={d.contract} placeholder="4♠" onChange={(e) => set({ contract: e.target.value })} />
+          <input dir="ltr" value={d.contract} placeholder="4S" onChange={(e) => set({ contract: e.target.value })} />
         </label>
         <label>
           כרוז
@@ -235,7 +267,7 @@ export default function BoardEditor(p: {
         </label>
         <label>
           הובלה
-          <input dir="ltr" value={d.lead} placeholder="♥Q" onChange={(e) => set({ lead: e.target.value })} />
+          <input dir="ltr" value={d.lead} placeholder="HQ" onChange={(e) => set({ lead: e.target.value })} />
         </label>
       </div>
       <label>

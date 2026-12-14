@@ -109,12 +109,14 @@ export function parseContract(s: string): string | null {
 
 export const showContract = (c: string) => (c ? c[0] + strainSymbol[c[1]] + c.slice(2) : '')
 
-/** Lead typed by a person ('♥Q', 'HQ', 'h10') → canonical 'HQ'. '' allowed. null = not valid. */
+/** Lead typed by a person ('♥Q', 'HQ', 'h10', 'QH', '10H') → canonical 'HQ'. '' allowed. null = not valid. */
 export function parseLead(s: string): string | null {
   const t = s.trim().toUpperCase().replace(/\s+/g, '').replace(/10/g, 'T')
   if (!t) return ''
   const m = /^([CDHS♣♦♥♠])([AKQJT2-9])$/.exec(t)
-  return m ? (symbolStrain[m[1]] ?? m[1]) + m[2] : null
+  if (m) return (symbolStrain[m[1]] ?? m[1]) + m[2]
+  const r = /^([AKQJT2-9])([CDHS♣♦♥♠])$/.exec(t)
+  return r ? (symbolStrain[r[2]] ?? r[2]) + r[1] : null
 }
 
 export const showLead = (l: string) => (l ? strainSymbol[l[0]] + (l[1] === 'T' ? '10' : l[1]) : '')

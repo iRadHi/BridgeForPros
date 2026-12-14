@@ -115,7 +115,21 @@ export default function PlayerBoard({
           </div>
         )}
 
-        {step === 'sent' && <p className="board-status ok">✓ תודה! המאמן יקבל הודעה.</p>}
+        {step === 'sent' && (
+          <>
+            <p className="board-status ok">✓ תודה! המאמן יקבל הודעה.</p>
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() => {
+                setNote('')
+                setStep('compare')
+              }}
+            >
+              🛠 מצאתי עוד בעיה – תקן שוב
+            </button>
+          </>
+        )}
         {error && <p className="error">{error}</p>}
       </details>
     </>

@@ -57,6 +57,9 @@ describe('contract and lead', () => {
     expect(parseLead('♥Q')).toBe('HQ')
     expect(parseLead('s10')).toBe('ST')
     expect(parseLead('Q')).toBeNull()
+    expect(parseLead('10h')).toBe('HT')
+    expect(parseLead('QH')).toBe('HQ')
+    expect(parseLead('Q♠')).toBe('SQ')
   })
 })
 

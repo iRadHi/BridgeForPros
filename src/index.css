@@ -2282,3 +2282,27 @@ button.pcard.best {
   font-size: 0.65em;
   white-space: nowrap;
 }
+.format-help {
+  background: #f3f6f9;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.9em;
+}
+.format-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.format-help ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}
+.format-help li {
+  margin: 3px 0;
+}
+.format-help .red {
+  color: var(--red);
+}
+.format-help [dir='ltr'] {
+  unicode-bidi: isolate;
+  display: inline-block;
+}
