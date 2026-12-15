@@ -147,6 +147,42 @@ export function closeEnough(results: Record<string, number>[], card: string, bes
   return a.goal >= b.goal - Math.max(1, Math.round(n / 20)) && a.tricks >= b.tricks - n / 10
 }
 
+/**
+ * The best card and some card that differs from it are too close to tell apart on these deals: within
+ * a fifth of the deals at the goal (about what chance alone moves on 40 deals).
+ */
+export function tooClose(results: Record<string, number>[], legal: string[], need: number) {
+  const best = chooseCard(results, legal, need)
+  const top = scoreCard(results, best, need).goal
+  const margin = Math.max(2, results.length / 5)
+  return legal.some((c) => results.some((r) => r[c] !== r[best]) && top - scoreCard(results, c, need).goal <= margin)
+}
+
+/**
+ * A defender second to the trick, about to play an honour (A–J) of the suit led: the lowest card of
+ * the suit instead, when it is nearly as good. Null = play the best card.
+ */
+export function secondHandLow(
+  st: PlayState,
+  declarer: Seat,
+  legal: string[],
+  results: Record<string, number>[],
+  best: string,
+  need: number,
+): string | null {
+  if (sameSide(st.turn, declarer) || st.current.length !== 1) return null
+  const led = st.current[0].card[0]
+  if (best[0] !== led || RANK_ORDER(best) > 3) return null
+  const low = legal.filter((c) => c[0] === led).sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))[0]
+  if (low === best || RANK_ORDER(low) <= 3) return null
+  // The solver's declarer always finds the line a duck asks for, so the solver undervalues ducking:
+  // allow up to 1 deal in 10 less at the goal and a quarter trick on average.
+  const a = scoreCard(results, low, need)
+  const b = scoreCard(results, best, need)
+  const n = results.length
+  return a.goal >= b.goal - Math.max(1, Math.round(n / 10)) && a.tricks >= b.tricks - n / 4 ? low : null
+}
+
 /** The card to play: the lowest of the best. */
 export const chooseCard = (results: Record<string, number>[], legal: string[], need: number) =>
   bestCards(results, legal, need)[0]
@@ -179,8 +215,6 @@ export async function botCard(st: PlayState, contract: string, declarer: Seat, b
   const player = playerOf(st.turn, declarer)
   const limits = board.dealer && board.auction.length ? auctionLimits(board.dealer, board.auction) : {}
   const clues = [...readSignals(st, declarer, contract, player), ...readLeads(st, declarer, contract, player)]
-  const deals = sampleDeals(st, player, declarer, limits, samplesFor(st), Math.random, 4000, clues)
-  const results = await Promise.all(deals.map((left) => cardTricks(ddRequest(st, left, contract), legal)))
 
   // The side to move's goal, counted from the current trick on.
   const level = Number(contract[0])
@@ -188,8 +222,23 @@ export async function botCard(st: PlayState, contract: string, declarer: Seat, b
   const declarerNeeds = level + 6 - st.declarerTricks
   const need = sameSide(st.turn, declarer) ? declarerNeeds : remaining - declarerNeeds + 1
 
+  // A close choice is decided by which deals came up: deal more (up to 3 rounds) before choosing.
+  const results: Record<string, number>[] = []
+  for (let round = 0; round < 3; round++) {
+    const deals = sampleDeals(st, player, declarer, limits, samplesFor(st), Math.random, 4000, clues)
+    results.push(...(await Promise.all(deals.map((left) => cardTricks(ddRequest(st, left, contract), legal)))))
+    if (deals.length <= 1 || !tooClose(results, legal, need)) break
+  }
+
   const ties = bestCards(results, legal, need)
   const card = ties[0]
+  // Second hand low: a defender second to the trick keeps the honour when a low card is nearly as good
+  // (it holds up an ace, and makes declarer guess – the solver always guesses right).
+  const low = secondHandLow(st, declarer, legal, results, card, need)
+  if (low) {
+    const same = legal.filter((c) => results.every((r) => r[c] === r[low])).sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))
+    return signalCard(st, declarer, contract, st.left[st.turn], same) ?? low
+  }
   if (st.current.length) return signalCard(st, declarer, contract, st.left[st.turn], ties) ?? card
   // A defender leading a new suit: the conventional card of the suit chosen, if it costs (almost) nothing.
   if (!sameSide(st.turn, declarer) && isNewSuitLead(st, declarer, card[0])) {

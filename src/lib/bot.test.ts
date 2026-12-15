@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { auctionLimits, fitsLimits } from './auction'
-import { chooseCard, playerOf, sampleDeals, seenBy, topOfSequence } from './bot'
+import { chooseCard, playerOf, sampleDeals, secondHandLow, seenBy, tooClose, topOfSequence } from './bot'
 import { replay, type Deal } from './play'
 
 // N: ♠AKQJ ♥AKQ ♦AKQ ♣AKQ – E/W/S filled so every seat has 13.
@@ -111,5 +111,39 @@ describe('topOfSequence', () => {
     expect(topOfSequence('S5', hand, new Set(), () => true)).toBe('S5')
     expect(topOfSequence('SJ', ['SK', 'SJ'], new Set(['SQ']), () => true)).toBe('SK')
     expect(topOfSequence('SJ', hand, new Set(), (c) => c !== 'SK')).toBe('SQ')
+  })
+})
+
+describe('close choices', () => {
+  // 05/12 SET 3 Q4: 3NT by South, ♥9 led to dummy's queen, then dummy's ♦Q. East (♦AJ53) should hold up.
+  const d: Deal = {
+    hands: {
+      N: ['A9743', 'QT6', 'Q', 'AJT5'],
+      E: ['K', 'J8732', 'AJ53', 'KQ8'],
+      S: ['J5', 'AK5', 'KT8764', '73'],
+      W: ['QT862', '94', '92', '9642'],
+    },
+    random: [],
+    fromSolution: [],
+  }
+  const st = replay(d, '3N', 'S', ['H9', 'HQ', 'H2', 'H5', 'DQ'])
+  const legal = ['DA', 'DJ', 'D5', 'D3']
+  // 40 deals; need 5 (beat 3NT). The ace a little ahead, as the solver sees it.
+  const deals = (aGoal: number, lowGoal: number) =>
+    Array.from({ length: 40 }, (_, i) => ({ DA: i < aGoal ? 5 : 4, DJ: 3, D5: i < lowGoal ? 5 : 4, D3: i < lowGoal ? 5 : 4 }))
+
+  it('second hand low: holds up the ace when ducking is nearly as good', () => {
+    expect(secondHandLow(st, 'S', legal, deals(25, 22), 'DA', 5)).toBe('D3')
+    expect(secondHandLow(st, 'S', legal, deals(25, 15), 'DA', 5)).toBeNull()
+  })
+
+  it('second hand low is only for a defender second to the trick', () => {
+    const third = replay(d, '3N', 'S', ['H9', 'HQ'])
+    expect(secondHandLow(third, 'S', ['HJ', 'H8', 'H7', 'H3', 'H2'], [{ HJ: 5, H2: 5 }], 'HJ', 5)).toBeNull()
+  })
+
+  it('deals more when the best card is only just ahead', () => {
+    expect(tooClose(deals(25, 22), legal, 5)).toBe(true)
+    expect(tooClose(deals(30, 15), ['DA', 'D5'], 5)).toBe(false)
   })
 })
