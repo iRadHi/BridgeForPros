@@ -31,7 +31,18 @@ export default function PlayerBoard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
+  /** The solution's hands (and real cards played) before the player may see the solution: kept face down. */
+  const [secret, setSecret] = useState<Board | null>(null)
   const board = q.board!
+
+  const play = async () => {
+    // The bot should play the book's layout, not a random one: ask the server for the hidden hands only.
+    if (!solution?.board && !secret) {
+      const { data } = await db().rpc('solution_hands', { p_question: q.id })
+      if (data?.hands) setSecret({ ...board, hands: data.hands, played: data.played ?? undefined })
+    }
+    setPlaying(true)
+  }
 
   const send = async (fixed: Board | null) => {
     // Cards of hidden hands stay hidden from the other players (as in the coach's position).
@@ -57,14 +68,15 @@ export default function PlayerBoard({
 
   return (
     <>
-      <button type="button" className="gold small play-btn" onClick={() => setPlaying(true)}>
+      <button type="button" className="gold small play-btn" onClick={play}>
         ▶ שחק את הבורד
       </button>
       {playing && (
         <PlayTable
           board={board}
-          solution={solution?.board}
+          solution={solution?.board ?? secret}
           solver={!!solution}
+          secretHands={!solution?.board && !!secret}
           onClose={() => setPlaying(false)}
           onAnswer={onAnswer}
           heading={heading}

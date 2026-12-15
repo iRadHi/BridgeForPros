@@ -120,6 +120,7 @@ export default function PlayTable({
   board,
   solution,
   solver,
+  secretHands,
   onClose,
   onSavePosition,
   onAnswer,
@@ -130,6 +131,8 @@ export default function PlayTable({
   solution?: Board | null
   /** The double-dummy solver may be used: it shows the answer, so only once the solution may be seen. */
   solver: boolean
+  /** The hands taken from the solution stay face down: the player may not see the solution yet. */
+  secretHands?: boolean
   onClose: () => void
   /** Coach only: save the cards played so far as the question's position (undefined = clear). */
   onSavePosition?: (played: string[] | undefined) => void
@@ -194,9 +197,11 @@ export default function PlayTable({
   /** Seats the bot plays: all but the person's (and dummy, when the person is declarer). */
   const auto = (s: Seat) => ready && me !== null && s !== me && !(me === declarer && s === partner(declarer))
   const allOpen = me === null || reveal || !!st?.done
+  /** Hands from a solution the player hasn't seen: face down even at the end. */
+  const secret = (s: Seat) => !!secretHands && !!deal?.fromSolution.includes(s)
   /** At the table: your own hand, dummy once the lead is made – plus any hand the question shows you. */
   const visible = (s: Seat) =>
-    allOpen || s === me || !!board.hands[s] || (s === partner(declarer!) && !!st && dummyShown(st))
+    (allOpen && !secret(s)) || s === me || !!board.hands[s] || (s === partner(declarer!) && !!st && dummyShown(st))
 
   // ---- double-dummy solver: only with the real full deal ----
   const canSolve = solver && ready && !!deal && !deal.random.length
@@ -369,7 +374,10 @@ export default function PlayTable({
             </details>
           )}
           {deal.fromSolution.length > 0 && (
-            <p className="play-note">הידיים של {deal.fromSolution.map((s) => seatName[s]).join(' ו')} נלקחו מהפתרון.</p>
+            <p className="play-note">
+              הידיים של {deal.fromSolution.map((s) => seatName[s]).join(' ו')} נלקחו מהפתרון
+              {secretHands ? ' – הן נשארות סגורות עד שתראו את הפתרון.' : '.'}
+            </p>
           )}
           {deal.random.length > 0 && (
             <p className="play-note">
@@ -439,7 +447,7 @@ export default function PlayTable({
                 </span>
               )
             )}
-            {me !== null && !st!.done && (
+            {me !== null && !st!.done && !(secretHands && deal.fromSolution.length) && (
               <label className="check">
                 <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> 👁 הצג את כל
                 הידיים
