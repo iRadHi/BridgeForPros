@@ -359,3 +359,12 @@ export function playText(
     ...lines,
   ].join('\n')
 }
+
+/** A play written by playText, wherever it sits in an answer. */
+const PLAY_BLOCK = /שיחקתי את הבורד:[^\n]*\nמהלך המשחק:(?:\n\d+\. [^\n]*)*/g
+
+/** The answer with this play in place of any earlier one; the player's own words are kept. */
+export function withPlayText(answer: string, play: string): string {
+  const own = answer.replace(PLAY_BLOCK, '').replace(/\n{3,}/g, '\n\n').trim()
+  return own ? `${own}\n\n${play}` : play
+}

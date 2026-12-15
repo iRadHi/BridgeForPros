@@ -2416,6 +2416,103 @@ button.pcard.mini {
 .play-result h3.down {
   color: var(--red);
 }
+/* End of the play: "contract made / failed", big for a moment. */
+.end-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.35);
+  cursor: pointer;
+  animation: end-fade 2.8s ease forwards;
+}
+.end-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 40px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.45);
+  animation: end-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.end-card strong {
+  font-size: 2.2rem;
+}
+.end-card span {
+  font-size: 1.1rem;
+  color: var(--ink);
+}
+.end-banner.won .end-card {
+  border: 3px solid var(--gold);
+}
+.end-banner.won .end-card strong {
+  color: var(--green);
+}
+.end-banner.lost .end-card {
+  border: 3px solid var(--red);
+  animation:
+    end-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1),
+    end-shake 0.45s 0.5s ease-in-out;
+}
+.end-banner.lost .end-card strong {
+  color: var(--red);
+}
+.end-burst {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 1;
+}
+.end-burst span {
+  grid-area: 1 / 1;
+  font-size: 2rem;
+  color: #fff;
+  opacity: 0;
+  animation: end-fly 1.8s calc(var(--i) * 0.04s) ease-out forwards;
+  --a: calc(var(--i) * 30deg);
+}
+.end-burst span.red {
+  color: #ff6b5b;
+}
+@keyframes end-pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes end-shake {
+  20%,
+  60% {
+    transform: translateX(-10px);
+  }
+  40%,
+  80% {
+    transform: translateX(10px);
+  }
+}
+@keyframes end-fly {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(0) rotate(calc(-1 * var(--a)));
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-300px) rotate(calc(-1 * var(--a)));
+  }
+}
+@keyframes end-fade {
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 .play-result .red-suit {
   color: var(--red);
 }

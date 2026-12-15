@@ -28,6 +28,7 @@ import Stars from '../components/Stars'
 import ReminderButton from '../components/ReminderButton'
 import DayStrip from '../components/DayStrip'
 import { Snd } from '../lib/sound'
+import { withPlayText } from '../lib/play'
 
 export default function PlayerHomework() {
   const { id } = useParams()
@@ -425,10 +426,7 @@ export default function PlayerHomework() {
                             onAnswer={
                               a?.grade || seen
                                 ? undefined
-                                : (text) => {
-                                    const before = (drafts.get(q.id) ?? '').trim()
-                                    typeAnswer(q.id, before ? `${before}\n\n${text}` : text)
-                                  }
+                                : (text) => typeAnswer(q.id, withPlayText(drafts.get(q.id) ?? '', text))
                             }
                           />
                         )}

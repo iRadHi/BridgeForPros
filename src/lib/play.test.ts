@@ -6,6 +6,7 @@ import {
   legalCards,
   maskPlayed,
   playText,
+  withPlayText,
   questionSide,
   replay,
   scoreResult,
@@ -273,6 +274,15 @@ describe('the play as an answer', () => {
     )
     expect(text).toContain('3NT של דרום – בוצע בדיוק')
     expect(text).toContain('1. מערב ♥Q, צפון ♥4, מזרח ♥10, דרום ♥A – זוכה דרום')
+  })
+  it('replaces an earlier play in the answer and keeps the player’s own words', () => {
+    const play = (n: number) =>
+      `שיחקתי את הבורד: 3NT של דרום – בוצע בדיוק (${n} לקיחות לכרוז).\nמהלך המשחק:\n1. מערב ♥Q, צפון ♥4, מזרח ♥10, דרום ♥A – זוכה דרום`
+    expect(withPlayText('', play(9))).toBe(play(9))
+    const once = withPlayText('I duck the first heart.', play(9))
+    const twice = withPlayText(once, play(8))
+    expect(twice).toBe(`I duck the first heart.\n\n${play(8)}`)
+    expect(withPlayText(`${play(9)}\n\nThen I cash the clubs.`, play(10))).toBe(`Then I cash the clubs.\n\n${play(10)}`)
   })
 })
 

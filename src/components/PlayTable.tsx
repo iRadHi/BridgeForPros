@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import {
   SEATS,
   SUITS,
@@ -27,6 +27,7 @@ import {
   type Hands,
   type PlayedCard,
 } from '../lib/play'
+import { Snd } from '../lib/sound'
 
 /** A card someone played, against the solver: how many tricks it cost (0 = best). */
 interface Mark {
@@ -758,6 +759,38 @@ function BoardInfo(p: {
   )
 }
 
+/**
+ * The end of the play, big for a moment: the contract made or failed, celebrated when that's what the
+ * player's side wanted. Goes away by itself or on a tap.
+ */
+function EndBanner({ made, won }: { made: boolean; won: boolean }) {
+  const [shown, setShown] = useState(true)
+  useEffect(() => {
+    if (won) Snd.win()
+    else Snd.wrong()
+    const t = setTimeout(() => setShown(false), 2800)
+    return () => clearTimeout(t)
+  }, [won])
+  if (!shown) return null
+  return (
+    <div className={`end-banner ${won ? 'won' : 'lost'}`} role="status" onClick={() => setShown(false)}>
+      {won && (
+        <div className="end-burst" aria-hidden>
+          {[...'♠♥♦♣♠♥♦♣♠♥♦♣'].map((s, i) => (
+            <span key={i} style={{ '--i': i } as CSSProperties} className={s === '♥' || s === '♦' ? 'red' : ''}>
+              {s}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="end-card">
+        <strong>{made ? 'החוזה בוצע!' : 'החוזה נכשל!'}</strong>
+        <span>{won ? 'כל הכבוד 🎉' : 'נסו שוב'}</span>
+      </div>
+    </div>
+  )
+}
+
 function Result(p: {
   contract: string
   declarer: Seat
@@ -774,8 +807,10 @@ function Result(p: {
   const judged = Object.values(p.marks)
   const lost = judged.reduce((n, m) => n + m.cost, 0)
   const text = diff === 0 ? 'בוצע בדיוק' : diff > 0 ? `בוצע +${diff}` : `נכשל ב-${-diff}`
+  const won = (diff >= 0) === (p.success === 'made')
   return (
     <div className="play-result" dir="rtl">
+      <EndBanner key={String(won)} made={diff >= 0} won={won} />
       <h3 className={diff >= 0 ? 'made' : 'down'}>
         <ContractText c={p.contract} /> ע״י {seatName[p.declarer]}: {text}
         <span className="score" dir="ltr">
@@ -810,7 +845,7 @@ function Result(p: {
           </li>
         ))}
       </ol>
-      {p.onAnswer && (diff >= 0) === (p.success === 'made') && (
+      {p.onAnswer && won && (
         <button type="button" className="gold" onClick={p.onAnswer}>
           ✍ הפוך את המשחק לתשובה
         </button>
