@@ -80,6 +80,7 @@ function Card({
   value?: number
   best?: boolean
 }) {
+  const [pressed, setPressed] = useState(false)
   const cls = [
     'pcard',
     isRed(card) ? 'red' : '',
@@ -87,13 +88,20 @@ function Card({
     onClick ? 'play' : '',
     small ? 'mini' : '',
     best ? 'best' : '',
+    pressed ? 'pressed' : '',
   ]
+  // On a phone the finger hides the card: while it's held down, show it bigger.
+  const release = () => setPressed(false)
   return (
     <button
       type="button"
       className={cls.join(' ')}
       disabled={!onClick}
       onClick={onClick}
+      onPointerDown={onClick ? () => setPressed(true) : undefined}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
       aria-label={suitSym(card[0]) + rankText(card)}
     >
       <span className="r">{rankText(card)}</span>
