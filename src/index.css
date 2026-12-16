@@ -2781,3 +2781,52 @@ button.pcard.best {
     opacity: 0.45;
   }
 }
+/* Phone, as in BBO: the table right under the top bar, North/South big across the width, the notes below. */
+@media (max-width: 699px) {
+  .play-overlay {
+    display: flex;
+    flex-direction: column;
+  }
+  .play-overlay > * {
+    flex-shrink: 0;
+  }
+  .play-overlay > :not(.play-bar) {
+    margin-inline: 0;
+  }
+  .play-overlay > .play-mark {
+    align-self: center;
+  }
+  /* Its table and info box take their own places in the order: the notes go between them. */
+  .play-main {
+    display: contents;
+  }
+  .play-table {
+    order: 1;
+    margin-top: 8px;
+  }
+  .play-result {
+    order: 2;
+  }
+  .board-info {
+    order: 4;
+    margin-top: 12px;
+  }
+  .play-overlay > .play-question,
+  .play-overlay > .play-note,
+  .play-overlay > .play-record,
+  .play-overlay > .play-solver {
+    order: 3;
+  }
+  .play-overlay > .play-question {
+    margin-top: 12px;
+  }
+  .play-hand.seat-N,
+  .play-hand.seat-S {
+    --cw: 40px;
+    --ch: 64px;
+  }
+  .play-hand.seat-N button.pcard,
+  .play-hand.seat-S button.pcard {
+    font-size: 23px;
+  }
+}
