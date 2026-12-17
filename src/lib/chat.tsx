@@ -55,10 +55,10 @@ export const displayName = (c: { full_name: string; username: string } | undefin
 
 const ChatContext = createContext<ChatState | null>(null)
 
-/** Chat for players and coaches. Not for admins, and not while an admin is "logged in as" someone. */
+/** Chat for players and coaches (also while an admin is "logged in as" one of them). Not for admins. */
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const { profile, impersonator } = useAuth()
-  const enabled = !!profile && profile.role !== 'admin' && !impersonator
+  const { profile } = useAuth()
+  const enabled = !!profile && profile.role !== 'admin'
   const myId = enabled ? profile!.id : null
 
   const [contacts, setContacts] = useState<Contact[]>([])
