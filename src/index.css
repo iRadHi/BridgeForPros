@@ -3596,3 +3596,29 @@ body.chat-open {
   height: 9px;
   border: none;
 }
+.chat-bubble.deleted {
+  cursor: default;
+  font-style: italic;
+  color: var(--ink-muted);
+  background: rgba(255, 253, 246, 0.75) !important;
+}
+.chat-bubble.editing {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.chat-edited {
+  margin-right: 5px;
+  font-style: italic;
+}
+.chat-confirm {
+  align-self: center;
+  padding: 0 6px;
+  color: var(--gold-soft);
+  font-size: 0.85em;
+}
+.chat-actions button.danger {
+  background: var(--card);
+}
+/* the save tick isn't mirrored like the send arrow */
+.chat-send.save {
+  transform: none;
+}

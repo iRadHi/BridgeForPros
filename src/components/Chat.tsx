@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { displayName, useChat, type ChatMessage, type Contact } from '../lib/chat'
+import { EDIT_WINDOW_MS, displayName, useChat, type ChatMessage, type Contact } from '../lib/chat'
 import { parseRich, plainText, type RichNode } from '../lib/chatFormat'
 import { useAuth } from '../lib/auth'
 import EmojiPicker from './EmojiPicker'
@@ -26,6 +26,9 @@ const snippet = (body: string, n = 80) => {
   const t = plainText(body).replace(/\s+/g, ' ').trim()
   return t.length > n ? t.slice(0, n) + '…' : t
 }
+
+const DELETED = '🚫 הודעה נמחקה'
+const preview = (m: ChatMessage, n = 80) => (m.deleted_at ? DELETED : snippet(m.body, n))
 
 /** Suits in their colors (red hearts and diamonds). */
 const suits = (s: string, key: string) =>
@@ -249,7 +252,7 @@ function Inbox() {
       const s = map.get(k) ?? { other, day, first: m.created_at, last: m.created_at, count: 0, unread: 0, lastBody: '', bodies: '' }
       s.count++
       s.last = m.created_at
-      s.lastBody = m.body
+      s.lastBody = m.deleted_at ? DELETED : m.body
       s.bodies += ' ' + m.body
       if (m.recipient_id === profile!.id && !m.read_at) s.unread++
       map.set(k, s)
@@ -382,6 +385,10 @@ function Thread({ other, day }: { other: string; day?: string }) {
   const [text, setText] = useState('')
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [editing, setEditing] = useState<ChatMessage | null>(null)
+  const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  /** The tapped message is mine and still inside the edit window (checked when tapped). */
+  const [editable, setEditable] = useState(false)
   const [emoji, setEmoji] = useState(false)
   const [fmt, setFmt] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -437,11 +444,16 @@ function Thread({ other, day }: { other: string; day?: string }) {
     if (!body || sending) return
     setSending(true)
     setErr(null)
-    const e = await chat.send(other, body, replyTo?.id ?? null)
+    const e = editing
+      ? body === editing.body
+        ? null
+        : await chat.edit(editing.id, body)
+      : await chat.send(other, body, replyTo?.id ?? null)
     setSending(false)
-    if (e) return setErr('ההודעה לא נשלחה: ' + e)
+    if (e) return setErr((editing ? 'ההודעה לא נערכה: ' : 'ההודעה לא נשלחה: ') + e)
     setText('')
     setReplyTo(null)
+    setEditing(null)
     setEmoji(false)
     atBottom.current = true
     requestAnimationFrame(grow)
@@ -456,9 +468,36 @@ function Thread({ other, day }: { other: string; day?: string }) {
   }
 
   const quote = (m: ChatMessage) => {
+    if (editing) cancelEdit()
     setReplyTo(m)
     setSelected(null)
     input.current?.focus()
+  }
+
+  const startEdit = (m: ChatMessage) => {
+    setEditing(m)
+    setReplyTo(null)
+    setSelected(null)
+    setText(m.body)
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      grow()
+    })
+  }
+
+  const cancelEdit = () => {
+    setEditing(null)
+    setText('')
+    requestAnimationFrame(grow)
+  }
+
+  const del = async (m: ChatMessage) => {
+    setConfirmDel(null)
+    setSelected(null)
+    setErr(null)
+    const e = await chat.remove(m.id)
+    if (e) setErr('ההודעה לא נמחקה: ' + e)
+    else if (editing?.id === m.id) cancelEdit()
   }
 
   return (
@@ -507,7 +546,23 @@ function Thread({ other, day }: { other: string; day?: string }) {
                 </div>
               )}
               <div className={'chat-msg ' + (mine ? 'mine' : 'theirs') + (flash === m.id ? ' flash' : '')} data-id={m.id}>
-                <div className="chat-bubble" onClick={() => setSelected(selected === m.id ? null : m.id)}>
+                {m.deleted_at ? (
+                  <div className="chat-bubble deleted">
+                    <div className="chat-body">{DELETED}</div>
+                    <div className="chat-meta" dir="ltr">
+                      {time(m.created_at)}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                <div
+                  className={'chat-bubble' + (editing?.id === m.id ? ' editing' : '')}
+                  onClick={() => {
+                    setSelected(selected === m.id ? null : m.id)
+                    setConfirmDel(null)
+                    setEditable(mine && Date.now() - new Date(m.created_at).getTime() < EDIT_WINDOW_MS)
+                  }}
+                >
                   {m.reply_to && (
                     <button
                       type="button"
@@ -518,13 +573,14 @@ function Thread({ other, day }: { other: string; day?: string }) {
                       }}
                     >
                       <strong>{q ? (q.sender_id === myId ? 'את/ה' : chat.nameOf(q.sender_id)) : ''}</strong>
-                      <span>{q ? snippet(q.body, 100) : 'הודעה שנמחקה'}</span>
+                      <span>{q ? preview(q, 100) : DELETED}</span>
                     </button>
                   )}
                   <div className="chat-body">
                     <Rich text={m.body} />
                   </div>
                   <div className="chat-meta" dir="ltr">
+                    {m.edited_at && <span className="chat-edited">נערכה ·</span>}
                     {time(m.created_at)}
                     {mine && (
                       <span className={m.read_at ? 'ticks read' : 'ticks'} title={m.read_at ? 'נקראה' : 'נשלחה'}>
@@ -536,11 +592,32 @@ function Thread({ other, day }: { other: string; day?: string }) {
                 <button type="button" className="chat-reply-btn" aria-label="ציטוט" title="ציטוט" onClick={() => quote(m)}>
                   ↩
                 </button>
-                {selected === m.id && (
+                {selected === m.id && confirmDel === m.id && (
+                  <div className="chat-actions">
+                    <span className="chat-confirm">למחוק את ההודעה?</span>
+                    <button type="button" className="danger small" onClick={() => del(m)}>
+                      🗑 מחיקה
+                    </button>
+                    <button type="button" className="secondary small" onClick={() => setConfirmDel(null)}>
+                      ביטול
+                    </button>
+                  </div>
+                )}
+                {selected === m.id && confirmDel !== m.id && (
                   <div className="chat-actions">
                     <button type="button" className="secondary small" onClick={() => quote(m)}>
                       ↩ ציטוט
                     </button>
+                    {editable && (
+                      <>
+                        <button type="button" className="secondary small" onClick={() => startEdit(m)}>
+                          ✏️ עריכה
+                        </button>
+                        <button type="button" className="secondary small" onClick={() => setConfirmDel(m.id)}>
+                          🗑 מחיקה
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="secondary small"
@@ -553,6 +630,8 @@ function Thread({ other, day }: { other: string; day?: string }) {
                     </button>
                   </div>
                 )}
+                  </>
+                )}
               </div>
             </div>
           )
@@ -560,11 +639,22 @@ function Thread({ other, day }: { other: string; day?: string }) {
       </div>
 
       <div className="chat-compose">
+        {editing && (
+          <div className="chat-reply-bar">
+            <div>
+              <strong>✏️ עריכת הודעה</strong>
+              <span>{snippet(editing.body, 90)}</span>
+            </div>
+            <button type="button" className="icon-btn" aria-label="ביטול עריכה" onClick={cancelEdit}>
+              ✕
+            </button>
+          </div>
+        )}
         {replyTo && (
           <div className="chat-reply-bar">
             <div>
               <strong>↩ ציטוט {replyTo.sender_id === myId ? 'של עצמך' : chat.nameOf(replyTo.sender_id)}</strong>
-              <span>{snippet(replyTo.body, 90)}</span>
+              <span>{preview(replyTo, 90)}</span>
             </div>
             <button type="button" className="icon-btn" aria-label="ביטול ציטוט" onClick={() => setReplyTo(null)}>
               ✕
@@ -619,8 +709,14 @@ function Thread({ other, day }: { other: string; day?: string }) {
               }
             }}
           />
-          <button type="button" className="chat-send" aria-label="שליחה" disabled={!text.trim() || sending} onClick={send}>
-            ➤
+          <button
+            type="button"
+            className={editing ? 'chat-send save' : 'chat-send'}
+            aria-label={editing ? 'שמירת העריכה' : 'שליחה'}
+            disabled={!text.trim() || sending}
+            onClick={send}
+          >
+            {editing ? '✓' : '➤'}
           </button>
         </div>
       </div>

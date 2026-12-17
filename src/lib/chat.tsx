@@ -20,7 +20,16 @@ export interface ChatMessage {
   reply_to: string | null
   created_at: string
   read_at: string | null
+  edited_at: string | null
+  /** Deleted by the sender: the text is gone, "message deleted" shows in its place. */
+  deleted_at: string | null
 }
+
+/** The sender may edit or delete a message this long after sending it (the server checks too). */
+export const EDIT_WINDOW_MS = 30 * 60 * 1000
+
+/** Someone who left (e.g. minimized the app) still shows as online this long. */
+const ONLINE_GRACE_MS = 5 * 60 * 1000
 
 export interface MyStatus {
   status_text: string
@@ -29,6 +38,7 @@ export interface MyStatus {
 
 /** A message that arrived while its chat wasn't open – shown as a pop-up. */
 export interface Incoming {
+  id: string
   from: string
   body: string
 }
@@ -41,6 +51,8 @@ interface ChatState {
   me: MyStatus
   saveMe: (s: MyStatus) => Promise<string | null>
   send: (to: string, body: string, replyTo: string | null) => Promise<string | null>
+  edit: (id: string, body: string) => Promise<string | null>
+  remove: (id: string) => Promise<string | null>
   /** Panel: closed, the lists, or a chat with someone (optionally scrolled to a day, YYYY-MM-DD). */
   panel: null | { with?: string; day?: string }
   openPanel: (withId?: string, day?: string) => void
@@ -120,19 +132,40 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [myId, loadContacts])
 
   // Who is online: everyone visible announces themselves on one presence channel.
+  // A phone that minimizes the app drops off at once, so someone who left still shows as online
+  // for ONLINE_GRACE_MS after they were last seen – unless they switched to invisible.
   useEffect(() => {
     if (!myId) return
+    let present = new Set<string>()
+    const leftAt = new Map<string, number>()
+    const refresh = () => {
+      const now = Date.now()
+      for (const [id, t] of leftAt) if (now - t >= ONLINE_GRACE_MS) leftAt.delete(id)
+      setOnline(new Set([...present, ...leftAt.keys()]))
+    }
     const ch = supabase!.channel('chat-presence', { config: { presence: { key: myId } } })
     presence.current = ch
     ch.on('presence', { event: 'sync' }, () => {
-      setOnline(new Set(Object.keys(ch.presenceState()).filter((id) => id !== myId)))
+      const next = new Set(Object.keys(ch.presenceState()).filter((id) => id !== myId))
+      for (const id of present) if (!next.has(id)) leftAt.set(id, Date.now())
+      for (const id of next) leftAt.delete(id)
+      present = next
+      refresh()
     })
-      // Someone changed their status line.
-      .on('broadcast', { event: 'status' }, () => loadContacts())
+      // Someone changed their status line or visibility.
+      .on('broadcast', { event: 'status' }, ({ payload }) => {
+        if (payload?.hidden) {
+          leftAt.delete(payload.id)
+          refresh()
+        }
+        loadContacts()
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED' && !invisibleRef.current) ch.track({ at: Date.now() })
       })
+    const timer = setInterval(refresh, 30_000)
     return () => {
+      clearInterval(timer)
       presence.current = null
       supabase!.removeChannel(ch)
     }
@@ -147,10 +180,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (i >= 0) return ms.map((x) => (x.id === m.id ? m : x))
         return [...ms, m]
       })
+      // An edited / deleted message updates (or drops) its pop-up.
+      if (!isNew)
+        setIncoming((inc) => (inc?.id === m.id ? (m.deleted_at ? null : { ...inc, body: m.body }) : inc))
       if (!isNew || m.recipient_id !== myId) return
       const p = panelRef.current
       if (p?.with === m.sender_id && document.visibilityState === 'visible') return markRead(m.sender_id)
-      setIncoming({ from: m.sender_id, body: m.body })
+      setIncoming({ id: m.id, from: m.sender_id, body: m.body })
       Snd.soft()
     }
     const onChange = (payload: { eventType: string; new: unknown }) =>
@@ -194,7 +230,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (ch) {
       if (s.invisible) await ch.untrack()
       else await ch.track({ at: Date.now() })
-      ch.send({ type: 'broadcast', event: 'status', payload: {} })
+      ch.send({ type: 'broadcast', event: 'status', payload: { id: myId, hidden: s.invisible } })
     }
     return null
   }
@@ -211,6 +247,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return null
   }
 
+  // Edit / delete go through server functions that check sender and the 30-minute window.
+  const replace = async (call: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const { data, error } = await call
+    if (error) return error.message
+    const m = data as ChatMessage
+    setMessages((ms) => ms.map((x) => (x.id === m.id ? m : x)))
+    return null
+  }
+  const edit = (id: string, body: string) => replace(supabase!.rpc('chat_edit_message', { p_id: id, p_body: body }))
+  const remove = (id: string) => replace(supabase!.rpc('chat_delete_message', { p_id: id }))
+
   const nameOf = (id: string) => displayName(contacts.find((c) => c.id === id))
   const unread = messages.filter((m) => m.recipient_id === myId && !m.read_at).length
 
@@ -226,6 +273,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         me,
         saveMe,
         send,
+        edit,
+        remove,
         panel,
         openPanel: (w, day) => {
           setPanel({ with: w, day })
