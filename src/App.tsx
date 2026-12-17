@@ -18,6 +18,8 @@ import ChangePasswordForm from './components/ChangePasswordForm'
 import PushPrompt from './components/PushPrompt'
 import UpdateBanner from './components/UpdateBanner'
 import Modal from './components/Modal'
+import { ChatButton, ChatPanel, ChatToast } from './components/Chat'
+import { ChatProvider } from './lib/chat'
 import { isIOS, isInstalled, promptInstall } from './lib/install'
 
 /** A password lasts 6 months; null = initial / admin-set password, change now. */
@@ -75,6 +77,7 @@ function Shell() {
           <span className="r">♥</span> <span dir="ltr">Bridge For Pros</span> <span className="r">♦</span>
           <span className="g">♣</span>
         </span>
+        <ChatButton />
         <button
           className={menuOpen ? 'menu-btn open' : 'menu-btn'}
           aria-label={menuOpen ? 'סגור תפריט' : 'פתח תפריט'}
@@ -125,6 +128,8 @@ function Shell() {
           </span>
         </nav>
       </header>
+      <ChatPanel />
+      <ChatToast />
       {profile.role === 'player' && !impersonator && <PushPrompt />}
       {installHelp && (
         <Modal title="התקנת האפליקציה" onClose={() => setInstallHelp(false)}>
@@ -169,7 +174,9 @@ export default function App() {
       <UpdateBanner />
       {supabase ? (
         <AuthProvider>
-          <Shell />
+          <ChatProvider>
+            <Shell />
+          </ChatProvider>
         </AuthProvider>
       ) : (
         <SetupNeeded />
