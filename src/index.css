@@ -3213,7 +3213,7 @@ body.chat-open {
 }
 .chat-msg.theirs {
   flex-direction: row-reverse;
-  justify-content: flex-end;
+  justify-content: flex-start; /* row-reverse in RTL: main-start is the left */
 }
 .chat-bubble {
   max-width: 80%;
