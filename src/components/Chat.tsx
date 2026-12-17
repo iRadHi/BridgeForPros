@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import EmojiPicker from './EmojiPicker'
 import { enablePush, needsHomeScreen, pushEnabled, pushSupported } from '../lib/push'
 
-const roleLabel = { coach: 'מאמן', player: 'שחקן' }
+const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString('sv-SE') // YYYY-MM-DD, local time
 const time = (iso: string) => new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
 

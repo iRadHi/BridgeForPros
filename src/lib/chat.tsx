@@ -8,7 +8,7 @@ export interface Contact {
   id: string
   full_name: string
   username: string
-  role: 'coach' | 'player'
+  role: 'admin' | 'coach' | 'player'
   status_text: string
 }
 
@@ -67,10 +67,10 @@ export const displayName = (c: { full_name: string; username: string } | undefin
 
 const ChatContext = createContext<ChatState | null>(null)
 
-/** Chat for players and coaches (also while an admin is "logged in as" one of them). Not for admins. */
+/** Chat for everyone: players, coaches and admins (also while an admin is "logged in as" someone). */
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { profile, impersonator } = useAuth()
-  const enabled = !!profile && profile.role !== 'admin'
+  const enabled = !!profile
   const myId = enabled ? profile!.id : null
 
   const [contacts, setContacts] = useState<Contact[]>([])
