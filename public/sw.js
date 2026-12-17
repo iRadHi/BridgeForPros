@@ -1,5 +1,6 @@
 // Service worker: shows push notifications and opens the app when one is tapped.
-// Payload (JSON, all optional): { "title": "...", "body": "...", "url": "#/hw/<id>" }
+// Payload (JSON, all optional): { "title": "...", "body": "...", "url": "#/hw/<id>", "tag": "..." }
+// A tag (e.g. one per chat sender) replaces that sender's previous notification instead of piling up.
 
 self.addEventListener('push', (event) => {
   let data = {}
@@ -15,6 +16,7 @@ self.addEventListener('push', (event) => {
       dir: 'rtl',
       lang: 'he',
       data: { url: data.url || './' },
+      ...(data.tag ? { tag: data.tag, renotify: true } : {}),
     }),
   )
 })

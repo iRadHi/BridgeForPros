@@ -18,7 +18,7 @@ import ChangePasswordForm from './components/ChangePasswordForm'
 import PushPrompt from './components/PushPrompt'
 import UpdateBanner from './components/UpdateBanner'
 import Modal from './components/Modal'
-import { ChatButton, ChatPanel, ChatToast } from './components/Chat'
+import { ChatButton, ChatLink, ChatPanel, ChatToast } from './components/Chat'
 import { ChatProvider } from './lib/chat'
 import { isIOS, isInstalled, promptInstall } from './lib/install'
 
@@ -130,7 +130,7 @@ function Shell() {
       </header>
       <ChatPanel />
       <ChatToast />
-      {profile.role === 'player' && !impersonator && <PushPrompt />}
+      {profile.role !== 'admin' && !impersonator && <PushPrompt />}
       {installHelp && (
         <Modal title="התקנת האפליקציה" onClose={() => setInstallHelp(false)}>
           {isIOS() ? (
@@ -154,6 +154,7 @@ function Shell() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/hw" element={staff ? <CoachHome /> : <PlayerHome />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/chat/:id" element={<ChatLink />} />
           {staff && <Route path="/hw/new" element={<HomeworkEditor />} />}
           {staff && <Route path="/hw/:id/edit" element={<HomeworkEditor />} />}
           {staff && <Route path="/hw/:id/grade/:playerId" element={<GradePlayer />} />}

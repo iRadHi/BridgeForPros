@@ -1,6 +1,8 @@
 // Supabase Edge Function: push "homework published" to the homework's assigned players.
 // body: { homework_id }. Caller must be the homework's coach or an admin; the homework must be published.
 // body: { test: true } → a test notification to the caller's own devices only.
+// body: { chat_message_id } → a chat message, to the recipient's devices, unless they are looking at
+//   the app right now (chat_status.focused_until). Caller must be the sender; once per message.
 // Sends once per homework (homeworks.push_sent_at). Dead subscriptions (404/410) are removed.
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (see .env.local), optional VAPID_SUBJECT.
 // Deploy:  npx supabase functions deploy send-push --project-ref <ref>
@@ -53,7 +55,48 @@ Deno.serve(async (req) => {
   const { data: caller } = await admin.auth.getUser(token)
   if (!caller.user) return json({ error: 'לא מחובר' }, 401)
 
-  const { homework_id, test } = await req.json()
+  const { homework_id, test, chat_message_id } = await req.json()
+
+  if (chat_message_id) {
+    const { data: m } = await admin
+      .from('chat_messages')
+      .select('id, sender_id, recipient_id, body, created_at, push_sent_at, deleted_at')
+      .eq('id', chat_message_id)
+      .single()
+    if (!m || m.sender_id !== caller.user.id) return json({ error: 'אין הרשאה' }, 403)
+    if (m.push_sent_at || m.deleted_at || Date.now() - new Date(m.created_at).getTime() > 2 * 60 * 1000)
+      return json({ sent: 0, already: true })
+
+    const { data: st } = await admin
+      .from('chat_status')
+      .select('focused_until')
+      .eq('user_id', m.recipient_id)
+      .maybeSingle()
+    if (st?.focused_until && new Date(st.focused_until) > new Date()) return json({ sent: 0, focused: true })
+
+    const { data: claimed } = await admin
+      .from('chat_messages')
+      .update({ push_sent_at: new Date().toISOString() })
+      .eq('id', m.id)
+      .is('push_sent_at', null)
+      .select('id')
+    if (!claimed?.length) return json({ sent: 0, already: true })
+
+    const { data: sender } = await admin.from('profiles').select('full_name, username').eq('id', m.sender_id).single()
+    const { data: subs } = await admin
+      .from('push_subscriptions')
+      .select('endpoint, p256dh, auth')
+      .eq('user_id', m.recipient_id)
+    // Drop the WhatsApp-style marks (*bold* _italic_ ~strike~ `code`) for the notification text.
+    const text = m.body.replace(/```|[*_~`]/g, '').replace(/\s+/g, ' ').trim()
+    const payload = JSON.stringify({
+      title: `💬 ${sender?.full_name || sender?.username || 'הודעה חדשה'}`,
+      body: text.length > 140 ? text.slice(0, 140) + '…' : text,
+      url: `#/chat/${m.sender_id}`,
+      tag: `chat-${m.sender_id}`,
+    })
+    return json(await sendAll(admin, subs ?? [], payload))
+  }
 
   if (test) {
     const { data: subs } = await admin

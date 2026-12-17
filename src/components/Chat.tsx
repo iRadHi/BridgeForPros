@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Navigate, useParams } from 'react-router-dom'
 import { EDIT_WINDOW_MS, displayName, useChat, type ChatMessage, type Contact } from '../lib/chat'
 import { parseRich, plainText, type RichNode } from '../lib/chatFormat'
 import { useAuth } from '../lib/auth'
 import EmojiPicker from './EmojiPicker'
+import { enablePush, needsHomeScreen, pushEnabled, pushSupported } from '../lib/push'
 
 const roleLabel = { coach: 'מאמן', player: 'שחקן' }
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString('sv-SE') // YYYY-MM-DD, local time
@@ -89,6 +91,17 @@ export function ChatButton() {
       {n > 0 && <span className="chat-badge">{n > 99 ? '99+' : n}</span>}
     </button>
   )
+}
+
+/** #/chat/<user id> (from a notification): open that chat over the home page. */
+export function ChatLink() {
+  const chat = useChat()
+  const { id } = useParams()
+  const open = chat?.openPanel
+  useEffect(() => {
+    if (open && id) open(id)
+  }, [open, id])
+  return <Navigate to="/" replace />
 }
 
 /** Pop-up when a message arrives and its chat isn't open. */
@@ -354,11 +367,61 @@ function Settings({ onDone }: { onDone: () => void }) {
           </span>
         </label>
       </fieldset>
+      <PushRow />
       {err && <p className="error">{err}</p>}
       <button type="button" className="gold" disabled={busy} onClick={save}>
         {busy ? 'שומר…' : 'שמירה'}
       </button>
     </div>
+  )
+}
+
+/** Phone / browser notifications for new messages while the app isn't in front (this device). */
+function PushRow() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    pushEnabled().then(setOn)
+  }, [])
+
+  const enable = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await enablePush()
+      setOn(true)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+
+  let body: ReactNode
+  if (on) body = <span className="muted small-text">🔔 פעילות במכשיר הזה. אפשר לכבות בעמוד הפרופיל.</span>
+  else if (needsHomeScreen())
+    body = (
+      <span className="muted small-text">
+        באייפון: הוסיפו את האתר למסך הבית (שיתוף ← "הוספה למסך הבית"), פתחו אותו משם והפעילו כאן.
+      </span>
+    )
+  else if (!pushSupported() || Notification.permission === 'denied')
+    body = <span className="muted small-text">הדפדפן חוסם התראות לאתר. אפשר לאשר אותן בהגדרות האתר בדפדפן.</span>
+  else
+    body = (
+      <button type="button" className="secondary small" disabled={busy || on === null} onClick={enable}>
+        {busy ? 'רגע…' : '🔔 הפעלת התראות'}
+      </button>
+    )
+
+  return (
+    <fieldset>
+      <legend>התראות בטלפון ובדפדפן</legend>
+      <p className="small-text chat-push-note">הודעה חדשה תקפוץ כהתראה כשהאפליקציה לא מול העיניים.</p>
+      {body}
+      {err && <p className="error small-text push-error">{err}</p>}
+    </fieldset>
   )
 }
 

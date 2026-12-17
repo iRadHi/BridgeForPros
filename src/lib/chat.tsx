@@ -69,7 +69,7 @@ const ChatContext = createContext<ChatState | null>(null)
 
 /** Chat for players and coaches (also while an admin is "logged in as" one of them). Not for admins. */
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const { profile } = useAuth()
+  const { profile, impersonator } = useAuth()
   const enabled = !!profile && profile.role !== 'admin'
   const myId = enabled ? profile!.id : null
 
@@ -218,6 +218,34 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [markRead])
 
+  // Tell the server whether I'm looking at the app, so a new message is pushed to my phone /
+  // browser only when I'm not. Refreshed every minute while in front (the server copy runs out
+  // after 90 s, e.g. when the app is closed). Not while an admin is "logged in as" me.
+  useEffect(() => {
+    if (!myId || impersonator) return
+    let last: boolean | null = null
+    const report = (force = false) => {
+      const focused = document.visibilityState === 'visible' && document.hasFocus()
+      if (focused === last && !(force && focused)) return
+      last = focused
+      supabase!.rpc('chat_set_focus', { p_focused: focused }).then(() => {})
+    }
+    const onChange = () => report()
+    report()
+    const timer = setInterval(() => report(true), 60_000)
+    document.addEventListener('visibilitychange', onChange)
+    window.addEventListener('focus', onChange)
+    window.addEventListener('blur', onChange)
+    window.addEventListener('pagehide', onChange)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onChange)
+      window.removeEventListener('focus', onChange)
+      window.removeEventListener('blur', onChange)
+      window.removeEventListener('pagehide', onChange)
+    }
+  }, [myId, impersonator])
+
   const saveMe = async (s: MyStatus) => {
     const status_text = s.status_text.trim().slice(0, 140)
     const { error } = await supabase!
@@ -244,6 +272,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (error) return error.message
     const m = data as ChatMessage
     setMessages((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, m]))
+    // Phone / browser notification for the recipient, if they aren't looking at the app.
+    supabase!.functions.invoke('send-push', { body: { chat_message_id: m.id } }).catch(() => {})
     return null
   }
 
