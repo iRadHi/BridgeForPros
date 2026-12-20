@@ -165,7 +165,8 @@ export default function HomeworkEditor() {
     run('מוסיף סעיף…', async () => {
       const sets = tasks.filter((t) => t.kind === 'question_set').length
       const title = kind === 'question_set' ? `SET ${sets + 1}` : 'מטלה'
-      check(await db().from('tasks').insert({ homework_id: id, kind, title, position: tasks.length }))
+      const position = Math.max(-1, ...tasks.map((t) => t.position)) + 1
+      check(await db().from('tasks').insert({ homework_id: id, kind, title, position }))
       await reload()
     })
 
@@ -174,6 +175,22 @@ export default function HomeworkEditor() {
       check(await db().from('tasks').update(patch).eq('id', t.id))
       await reload()
     })
+
+  /** Swap the section with its neighbour; every section gets its place as position (old ties are fixed too). */
+  const moveTask = (t: Task, dir: -1 | 1) => {
+    const ordered = [...tasks]
+    const i = ordered.findIndex((x) => x.id === t.id)
+    ;[ordered[i], ordered[i + dir]] = [ordered[i + dir], ordered[i]]
+    const positioned = ordered.map((x, j) => ({ ...x, position: j }))
+    setTasks(positioned)
+    run('שומר סדר…', async () => {
+      const changed = positioned.filter((x) => tasks.find((o) => o.id === x.id)!.position !== x.position)
+      for (const r of await Promise.all(
+        changed.map((x) => db().from('tasks').update({ position: x.position }).eq('id', x.id)),
+      ))
+        check(r)
+    })
+  }
 
   const deleteTask = (t: Task) => {
     if (!confirm(`למחוק את הסעיף "${t.title}" וכל השאלות בו?`)) return
@@ -650,7 +667,7 @@ export default function HomeworkEditor() {
         <>
           <h3>סעיפים</h3>
           {tasks.length === 0 && <p className="empty">♣ הוסף סעיף ראשון – סט שאלות או מטלה ♣</p>}
-          {tasks.map((t) => (
+          {tasks.map((t, i) => (
             <SectionEditor
               key={t.id}
               homeworkTitle={hw.title ?? ''}
@@ -661,6 +678,9 @@ export default function HomeworkEditor() {
               disabled={!!busy}
               onSaveTask={saveTask}
               onDeleteTask={deleteTask}
+              onMoveTask={moveTask}
+              canMoveUp={i > 0}
+              canMoveDown={i < tasks.length - 1}
               onAddImages={addImages}
               onImportWord={importWord}
               onImportSolutions={importSolutions}

@@ -32,6 +32,10 @@ interface Props {
   disabled: boolean
   onSaveTask: (t: Task, patch: Partial<Pick<Task, 'title' | 'instructions' | 'url' | 'reveal_per_question' | 'target_count'>>) => void
   onDeleteTask: (t: Task) => void
+  /** Move the section one place up (-1) or down (+1). */
+  onMoveTask: (t: Task, dir: -1 | 1) => void
+  canMoveUp: boolean
+  canMoveDown: boolean
   onAddImages: (t: Task, images: NewImage[]) => void
   onImportWord: (t: Task, files: File[]) => void
   onImportSolutions: (t: Task, file: File) => void
@@ -147,9 +151,27 @@ export default function SectionEditor(p: Props) {
     <div className="card section">
       <div className="row spread">
         <span className="kind">{isSet ? '♠ סט שאלות' : '♦ מטלה'}</span>
-        <button className="danger small" disabled={p.disabled} onClick={() => p.onDeleteTask(p.task)}>
-          מחק סעיף
-        </button>
+        <span className="row">
+          <button
+            className="small"
+            title="הזז למעלה"
+            disabled={p.disabled || !p.canMoveUp}
+            onClick={() => p.onMoveTask(p.task, -1)}
+          >
+            ▲
+          </button>
+          <button
+            className="small"
+            title="הזז למטה"
+            disabled={p.disabled || !p.canMoveDown}
+            onClick={() => p.onMoveTask(p.task, 1)}
+          >
+            ▼
+          </button>
+          <button className="danger small" disabled={p.disabled} onClick={() => p.onDeleteTask(p.task)}>
+            מחק סעיף
+          </button>
+        </span>
       </div>
       <label>
         שם הסעיף
