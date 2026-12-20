@@ -257,8 +257,28 @@ interface FoundHand {
   glyphs: Box[]
 }
 
+/** Words that are never part of a hand line: seat labels ("NORTH" above a hand) and auction words. */
+const NOT_HAND = /^(north|south|east|west|pass|all|dbl|double|redouble)$/i
+
+/**
+ * Readings of a hand line from the page's own OCR text, for when the ranks-only pass drops a character
+ * ("AKS" for A K 5, "Ql0864" for Q 10 8 6 4). The suit symbol may be stuck to the front.
+ */
+export function pageReadings(t: string): string[] {
+  const tok = t.trim().split(/\s+/).pop() ?? ''
+  const out: string[] = []
+  for (const base of [tok, tok.slice(1)])
+    for (const one of ['1', '']) {
+      const n = norm(base.replace(/[Il|]/g, one).replace(/[Ss]/g, '5').replace(/[Oo]/g, '0').replace(/Y/g, '9'))
+      if (n && n !== '-' && validHolding(n) && !out.includes(n)) out.push(n)
+    }
+  return out
+}
+
 async function findHands(p: Page, segs: Seg[], ranks: Worker): Promise<FoundHand[]> {
-  const cand = segs.filter((s) => s.t.replace(/\s/g, '').length <= 12).sort((a, b) => a.y0 - b.y0)
+  const cand = segs
+    .filter((s) => s.t.replace(/\s/g, '').length <= 12 && !s.t.split(/\s+/).some((w) => NOT_HAND.test(w)))
+    .sort((a, b) => a.y0 - b.y0)
   const used = new Set<Seg>()
   const hands: FoundHand[] = []
   for (const s of cand) {
@@ -293,6 +313,7 @@ async function findHands(p: Page, segs: Seg[], ranks: Worker): Promise<FoundHand
         for (const n of await readRanks(p, ranks, left, g.y0 - 6, g.x1 - left + 8, g.y1 - g.y0 + 12))
           if (!found.includes(n)) found.push(n)
       }
+      for (const n of pageReadings(g.t)) if (!found.includes(n)) found.push(n)
       if (g.x1 - colX < 2.2 * H) found.push('-') // symbol + dash or nothing = void
       options.push(found.map((x) => (x === '-' ? '' : x)))
     }
@@ -515,15 +536,45 @@ async function findMoreHands(p: Page, known: FoundHand[], ranks: Worker): Promis
   return found
 }
 
+/** Seat names printed alone above hands ("NORTH", or "WEST   EAST" on one line) – not an auction header. */
+export function seatLabels(lines: Line[]): { seat: Seat; box: Box }[] {
+  const out: { seat: Seat; box: Box }[] = []
+  for (const l of lines) {
+    const ws = l.words.filter((w) => /[a-z]/i.test(w.t)) // "| SOUTH": the bar is scan noise
+    if (!ws.length || ws.length > 2 || !ws.every((w) => /^(north|south|east|west)$/i.test(w.t.trim()))) continue
+    for (const w of ws) out.push({ seat: w.t.trim()[0].toUpperCase() as Seat, box: w })
+  }
+  return out
+}
+
 /**
- * Seats. With a compass box: above it North, below South, beside it West/East.
- * Without one: the top hand is North, the others by where they sit compared with it.
+ * Seats. A hand right under a seat label takes that seat. Otherwise, with a compass box: above it
+ * North, below South, beside it West/East. Without one: the top hand is North, the others by where
+ * they sit compared with it.
  */
-function seatHands(hands: FoundHand[], compass: Box | null): Partial<Record<Seat, FoundHand>> {
+export function seatHands(hands: FoundHand[], compass: Box | null, labels: { seat: Seat; box: Box }[] = []): Partial<Record<Seat, FoundHand>> {
   const out: Partial<Record<Seat, FoundHand>> = {}
   const sorted = [...hands].sort((a, b) => a.box.y0 - b.box.y0)
   const put = (seat: Seat, hand: FoundHand) => {
     if (!out[seat]) out[seat] = hand // a second "variant" of the same seat is left for the coach
+  }
+  if (labels.length) {
+    const rest: FoundHand[] = []
+    for (const hand of sorted) {
+      const b = hand.box
+      const lh = (b.y1 - b.y0) / 4
+      const label = labels
+        .filter((x) => x.box.y1 <= b.y0 + lh * 0.5 && b.y0 - x.box.y1 < lh * 1.5)
+        .filter((x) => (x.box.x0 + x.box.x1) / 2 > b.x0 - lh * 2 && (x.box.x0 + x.box.x1) / 2 < b.x1 + lh)
+        .sort((x, y) => y.box.y1 - x.box.y1)[0]
+      if (label && !out[label.seat]) out[label.seat] = hand
+      else rest.push(hand)
+    }
+    if (!rest.length) return out
+    // Hands without a label: by the usual rules among all the hands, into the seats still free.
+    const all = seatHands(sorted, compass)
+    for (const seat of SEATS) if (all[seat] && rest.includes(all[seat]!)) put(seat, all[seat]!)
+    return out
   }
   if (compass) {
     const cx = (compass.x0 + compass.x1) / 2
@@ -552,7 +603,8 @@ const wordy = (l: Line) => l.words.filter((w) => /^[A-Za-z’'.,?;-]{2,}$/.test(
 // ---------- auction ----------
 
 const seatWord = (t: string): Seat | null => {
-  const m = /^(north|south|east|west|[nsew][a-z]?)\.?$/i.exec(t.trim())
+  // "Ww" / "WwW": an italic W read as several letters.
+  const m = /^(north|south|east|west|[nsew][a-z]?|([nsew])\2{1,2})\.?$/i.exec(t.trim())
   return m ? (m[1][0].toUpperCase() as Seat) : null
 }
 
@@ -566,9 +618,19 @@ interface Auction {
  * Auction table: a header line of seats (clockwise; or just South/North), then the calls under it.
  * The rows and cells are cut by the ink itself (the OCR's own lines often merge two auction rows).
  */
-async function readAuction(p: Page, lines: Line[], templates: Templates, dealer: Seat | null, w: Workers): Promise<Auction | null> {
+async function readAuction(
+  p: Page,
+  lines: Line[],
+  templates: Templates,
+  dealer: Seat | null,
+  w: Workers,
+  compass: Box | null,
+): Promise<Auction | null> {
+  // The compass box's own letters (N W E S) are not a header.
+  const inCompass = (b: Box) =>
+    !!compass && b.x0 >= compass.x0 - 4 && b.x1 <= compass.x1 + 4 && b.y0 >= compass.y0 - 4 && b.y1 <= compass.y1 + 4
   for (const l of lines) {
-    const heads = l.words.map((wd) => ({ wd, seat: seatWord(wd.t) })).filter((x) => x.seat)
+    const heads = l.words.map((wd) => ({ wd, seat: inCompass(wd) ? null : seatWord(wd.t) })).filter((x) => x.seat)
     if (heads.length < 2 || heads.length > 4) continue
     const seats = heads.map((x) => x.seat!)
     if (new Set(seats).size !== seats.length) continue
@@ -576,21 +638,31 @@ async function readAuction(p: Page, lines: Line[], templates: Templates, dealer:
     // Two columns are North/South only – "W  E" inside the N/W/E/S box is not an auction.
     if (seats.length === 2 ? !(seats.includes('N') && seats.includes('S')) : !clockwise) continue
     const cols = heads.map((x) => ({ seat: x.seat!, cx: (x.wd.x0 + x.wd.x1) / 2 }))
-    const lh = Math.max(...heads.map((x) => x.wd.y1 - x.wd.y0))
+    // The header words themselves: the OCR's line may also hold a taller hand line beside the table.
+    // One word may be read too tall ("| SOUTH" with scan noise) or too short (an italic "w"):
+    // the median of several, the shorter of two.
+    const hs = heads.map((x) => x.wd.y1 - x.wd.y0).sort((a, b) => a - b)
+    const lh = hs.length >= 3 ? (hs[(hs.length - 1) >> 1] + hs[hs.length >> 1]) / 2 : hs[0]
+    const headBottom = Math.max(...heads.map((x) => x.wd.y1))
     const spacing = (cols[cols.length - 1].cx - cols[0].cx) / (cols.length - 1)
     const colBox = (i: number) => ({ x0: cols[i].cx - spacing / 2, x1: cols[i].cx + spacing / 2 })
-    const left = colBox(0).x0
-    const right = colBox(cols.length - 1).x1
+    // The table often sits beside the compass box: its ink is not the table's.
+    const beside = !!compass && compass.y1 > headBottom && compass.y0 < headBottom + lh * 4
+    const left = Math.max(colBox(0).x0, beside && compass!.x1 < cols[0].cx ? compass!.x1 + 2 : 0)
+    const right = Math.min(colBox(cols.length - 1).x1, beside && compass!.x0 > cols[cols.length - 1].cx ? compass!.x0 - 2 : p.w)
 
     // Rows: runs of ink below the header, until a big gap or the question text.
-    const proseTop = Math.min(
-      p.h,
-      ...lines.filter((x) => x.y0 > l.y1 && x.words.length >= 5 && wordy(x)).map((x) => x.y0),
-    )
+    // Auction words ("Pass", "All pass", "NT") don't make a line prose: "6♠ Pass Pass Pass" is a row.
+    const prosey = (x: Line) => {
+      const words = x.words.filter((wd) => !/^(pass|all|double|dbl|redouble|nt)$/i.test(wd.t))
+      return words.length >= 5 && wordy({ ...x, words })
+    }
+    const proseTop = Math.min(p.h, ...lines.filter((x) => x.y0 > l.y1 && prosey(x)).map((x) => x.y0))
     const rowsY: [number, number][] = []
     let start = -1
     let blank = 0
-    for (let y = Math.ceil(l.y1 + lh * 0.15); y < proseTop; y++) {
+    const scanTop = Math.ceil(headBottom + lh * 0.15)
+    for (let y = scanTop; y < proseTop; y++) {
       let n = 0
       for (let x = Math.max(0, Math.floor(left)); x < Math.min(p.w, right) && n < 2; x++) n += p.ink[y * p.w + x]
       if (n >= 2) {
@@ -604,6 +676,8 @@ async function readAuction(p: Page, lines: Line[], templates: Templates, dealer:
       } else if (++blank > lh * 2.5) break
     }
     if (start >= 0) rowsY.push([start, proseTop])
+    // A thin run right at the top is the header's own ink (its word boxes can be tight), not a row.
+    if (rowsY.length && rowsY[0][0] <= scanTop + 1 && rowsY[0][1] - rowsY[0][0] < lh * 0.3) rowsY.shift()
     // Merge slivers (a dash's row is thin, superscripts stick out) into rows about a line high.
     const rows: [number, number][] = []
     for (const r of rowsY) {
@@ -611,13 +685,23 @@ async function readAuction(p: Page, lines: Line[], templates: Templates, dealer:
       if (last && r[0] - last[1] < lh * 0.35 && r[1] - last[0] < lh * 1.4) last[1] = r[1]
       else rows.push([...r])
     }
+    // Rows set close together touch (no blank line between them): cut a tall run into even rows.
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const [a, b] = rows[i]
+      const n = Math.round((b - a) / (lh * 1.5))
+      if (n >= 2) rows.splice(i, 1, ...Array.from({ length: n }, (_, k): [number, number] => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n]))
+    }
 
     const grid: (string | null)[][] = []
-    let end = l.y1
+    let end = headBottom
     for (const [y0, y1] of rows) {
       const row: (string | null)[] = []
-      for (let i = 0; i < cols.length; i++) row.push(await readCell(p, { ...colBox(i), y0, y1 }, lh, templates, w))
-      if (row.every((c) => c === null || c === '?')) break
+      for (let i = 0; i < cols.length; i++)
+        row.push(await readCell(p, { x0: Math.max(colBox(i).x0, left), x1: Math.min(colBox(i).x1, right), y0, y1 }, lh, templates, w))
+      if (row.every((c) => c === null || c === '?')) {
+        if (grid.length) break
+        continue // a sliver under the header (the compass box's letter, a footnote mark)
+      }
       grid.push(row)
       end = y1
       if (row.includes('END')) break
@@ -677,7 +761,13 @@ export function auctionFromGrid(seats: Seat[], grid: (string | null)[][], dealer
 
 /** One auction cell → 'P' 'X' 'XX' '3N' '1S'; '-' a dash; '?' unreadable; 'END' for "all pass"; null if empty. */
 async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w: Workers): Promise<string | null> {
-  const bl = blobs(p, cell, Math.max(2, lh * 0.08))
+  // A mark high in the cell is a footnote mark or the row above's ink, not a call ("2♣¹", "1NT²").
+  const reachesMiddle = ([a, b]: [number, number]) => {
+    for (let y = Math.ceil(cell.y0 + (cell.y1 - cell.y0) * 0.4); y < cell.y1; y++)
+      for (let x = a; x < b; x++) if (p.ink[y * p.w + x]) return true
+    return false
+  }
+  const bl = blobs(p, cell, Math.max(2, lh * 0.08)).filter(reachesMiddle)
   // Ink cut at the cell's left edge spills over from the column before ("pass" written long).
   if (bl.length > 1 && bl[0][0] <= Math.max(0, Math.ceil(cell.x0))) bl.shift()
   if (!bl.length) return null
@@ -710,7 +800,8 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
     dt = (await w.digits.recognize(p.canvas, { rectangle: rect(p, bl[0][0] - 4, y0 - 6, width + 8, h + 12) })).data.text
     if (/[1-7]/.test(dt)) break
   }
-  const level = /[1-7]/.exec(dt)?.[0] ?? (/^[1-7]/.test(t) ? t[0] : /^[Il|]/.test(t) ? '1' : null)
+  // Letters the page pass reads for a digit: "I" for 1, "S" for 5 ("Sé" = 5♣).
+  const level = /[1-7]/.exec(dt)?.[0] ?? (/^[1-7]/.test(t) ? t[0] : /^[Il|]/.test(t) ? '1' : /^S/i.test(t) ? '5' : null)
   if (!level) return '?'
   if (/^\S*\s*N\s*T/i.test(t)) return level + 'N'
   // After a level, a mark is all but surely a symbol: the best matching suit is enough.
@@ -741,16 +832,23 @@ function cellSuit(p: Page, bl: [number, number][], y0: number, y1: number, templ
     while (e > a && !reachesLow(e - 1)) e--
     return e < b ? [b, e] : [b]
   }
-  const [a, b] = glyphs.length >= 2 ? glyphs[1] : glyphs[0]
-  const starts: number[] = []
-  if (glyphs.length >= 2) starts.push(a)
-  else if (b - a >= h * 1.1) for (let k = 0.4; k <= 0.85; k += 0.05) starts.push(Math.round(a + h * k))
+  // The symbol follows the level; a stray mark before the level would shift it by one, so the
+  // next two marks are tried and the best match wins.
+  const spans: [number, number, number[]][] = []
+  if (glyphs.length >= 2) for (const [a, b] of glyphs.slice(1, 3)) spans.push([a, b, [a]])
+  else {
+    const [a, b] = glyphs[0]
+    const starts: number[] = []
+    if (b - a >= h * 1.1) for (let k = 0.4; k <= 0.85; k += 0.05) starts.push(Math.round(a + h * k))
+    spans.push([a, b, starts])
+  }
   let best: { suit: number; score: number } | null = null
-  for (const x0 of starts)
-    for (const x1 of ends(x0, b)) {
-      const s = x1 - x0 >= 3 ? classifySuit(p, { x0, x1, y0, y1 }, templates) : null
-      if (s && (!best || s.score > best.score)) best = s
-    }
+  for (const [, b, starts] of spans)
+    for (const x0 of starts)
+      for (const x1 of ends(x0, b)) {
+        const s = x1 - x0 >= 3 ? classifySuit(p, { x0, x1, y0, y1 }, templates) : null
+        if (s && (!best || s.score > best.score)) best = s
+      }
   return best
 }
 
@@ -979,13 +1077,14 @@ export async function createOcr(): Promise<Ocr> {
       board.dealer ??= (/dealer:?\s*(north|south|east|west)/i.exec(allText)?.[1][0].toUpperCase() as Seat) ?? null
       board.vul ??= readVul(allText)
 
-      const seated = seatHands(hands, findCompass(p))
+      const compass = findCompass(p)
+      const seated = seatHands(hands, compass, seatLabels(lines))
       if (!Object.keys(board.hands).length)
         for (const s of SEATS) if (seated[s]) board.hands[s] = seated[s]!.holdings
 
       const used = [...hands.map((h) => h.box)]
       if (!board.auction.length) {
-        const auction = await readAuction(p, lines, templates, board.dealer, { page, digits })
+        const auction = await readAuction(p, lines, templates, board.dealer, { page, digits }, compass)
         if (auction) {
           board.auction = auction.calls
           board.dealer ??= auction.dealerGuess

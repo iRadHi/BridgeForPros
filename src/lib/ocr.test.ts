@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auctionFromGrid, readContractText, readLead } from './ocr'
+import { auctionFromGrid, pageReadings, readContractText, readLead, seatHands, seatLabels } from './ocr'
 
 describe('readLead', () => {
   it('reads the lead in words', () => {
@@ -102,5 +102,48 @@ describe('auctionFromGrid', () => {
       ['3N', '-'],
     ]
     expect(auctionFromGrid(['S', 'N'], grid, null)?.calls).toEqual(['1N', 'P', '2C', 'P', '2S', 'P', '3D', 'P', '3N', 'P', 'P', 'P'])
+  })
+})
+
+describe('pageReadings', () => {
+  it('fixes letters read for digits, with the suit symbol stuck on or apart', () => {
+    expect(pageReadings('OAS')).toContain('A5')
+    expect(pageReadings('© AKS')).toContain('AK5')
+    expect(pageReadings('® Ql0864')).toContain('QT864')
+    expect(pageReadings('¢® AKJI93')).toContain('AKJ93')
+  })
+
+  it('gives nothing for text that is no holding', () => {
+    expect(pageReadings('NORTH')).toEqual([])
+  })
+})
+
+describe('seat labels', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 })
+  const word = (t: string, x0: number, y0: number) => ({ t, ...box(x0, y0, x0 + 150, y0 + 35) })
+  const line = (...words: ReturnType<typeof word>[]) => ({
+    t: words.map((w) => w.t).join(' '),
+    ...box(Math.min(...words.map((w) => w.x0)), words[0].y0, Math.max(...words.map((w) => w.x1)), words[0].y1),
+    words,
+  })
+  const hand = (x0: number, y0: number) => ({ holdings: ['', '', '', ''], glyphs: [], box: box(x0, y0, x0 + 250, y0 + 190) })
+
+  it('seats a hand by the label above it, even when North was not read', () => {
+    // Only SOUTH's hand was read; by position alone the top hand would be North.
+    const labels = seatLabels([line(word('NORTH', 625, 180)), line(word('| ', 0, 480), word('SOUTH', 625, 485))])
+    const south = hand(588, 535)
+    expect(seatHands([south], null, labels)).toEqual({ S: south })
+  })
+
+  it('reads "WEST  EAST" on one line, and not an auction header', () => {
+    expect(seatLabels([line(word('WEST', 100, 300), word('EAST', 900, 300))]).map((l) => l.seat)).toEqual(['W', 'E'])
+    expect(seatLabels([line(word('SOUTH', 100, 800), word('WEST', 400, 800), word('NORTH', 700, 800), word('EAST', 1000, 800))])).toEqual([])
+  })
+
+  it('seats hands without a label by position', () => {
+    const labels = seatLabels([line(word('NORTH', 625, 180))])
+    const north = hand(588, 230)
+    const south = hand(588, 550)
+    expect(seatHands([north, south], null, labels)).toEqual({ N: north, S: south })
   })
 })
