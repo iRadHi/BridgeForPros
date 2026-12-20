@@ -624,36 +624,58 @@ async function readAuction(p: Page, lines: Line[], templates: Templates, dealer:
     }
     if (!grid.length) continue
 
-    // Walk the table clockwise; seats without a column passed throughout.
-    const seq: { seat: Seat; call: string | null }[] = []
-    let seat = cols[0].seat
-    for (const row of grid)
-      for (let k = 0; k < 4; k++, seat = nextSeat(seat)) {
-        const ci = cols.findIndex((c) => c.seat === seat)
-        seq.push({ seat, call: ci < 0 ? 'P' : row[ci] })
-      }
-    // Cells before the dealer are placeholders ("—" before the dealer's first call).
-    let first = 0
-    if (dealer) first = Math.max(0, seq.findIndex((x) => x.seat === dealer))
-    else while (first < seq.length && seq[first].call === null) first++
-    const calls: string[] = []
-    for (const x of seq.slice(first)) {
-      if (x.call === 'END') break
-      if (x.call === null) {
-        if (calls.some((c) => /^[1-7]/.test(c))) break // an empty cell after the bidding ends it
-        continue
-      }
-      calls.push(x.call)
-    }
-    while (calls.length && calls[calls.length - 1] === 'P') calls.pop()
-    if (!calls.some((c) => /^[1-7]/.test(c))) continue
-    calls.push('P', 'P', 'P')
-    return { dealerGuess: seq[first]?.seat ?? cols[0].seat, calls, box: { x0: left, y0: l.y0, x1: right, y1: end } }
+    const read = auctionFromGrid(
+      cols.map((c) => c.seat),
+      grid,
+      dealer,
+    )
+    if (!read) continue
+    return { dealerGuess: read.dealer, calls: read.calls, box: { x0: left, y0: l.y0, x1: right, y1: end } }
   }
   return null
 }
 
-/** One auction cell → 'P' 'X' 'XX' '3N' '1S'; '?' unreadable; 'END' for "all pass"; null if empty. */
+/**
+ * The calls of an auction table read cell by cell (columns' seats in order, rows of cells as readCell
+ * returns them), from the dealer on, ending with three passes. null = no bid in it.
+ */
+export function auctionFromGrid(seats: Seat[], grid: (string | null)[][], dealer: Seat | null): { dealer: Seat; calls: string[] } | null {
+  // Walk the table clockwise; seats without a column passed throughout.
+  const seq: { seat: Seat; call: string | null }[] = []
+  let seat = seats[0]
+  for (const row of grid)
+    for (let k = 0; k < 4; k++, seat = nextSeat(seat)) {
+      const ci = seats.indexOf(seat)
+      seq.push({ seat, call: ci < 0 ? 'P' : row[ci] })
+    }
+  // A dash is a pass – unless passes are written out ("Pass"): then dashes before the first call
+  // mark seats that haven't spoken yet (the dealer is later in the row).
+  const written = grid.some((row) => row.includes('P'))
+  let opened = false
+  for (const x of seq) {
+    if (x.call === '-') x.call = written && !opened ? null : 'P'
+    else if (x.call) opened = true
+  }
+  // Cells before the dealer are placeholders ("—" before the dealer's first call).
+  let first = 0
+  if (dealer) first = Math.max(0, seq.findIndex((x) => x.seat === dealer))
+  else while (first < seq.length && seq[first].call === null) first++
+  const calls: string[] = []
+  for (const x of seq.slice(first)) {
+    if (x.call === 'END') break
+    if (x.call === null) {
+      if (calls.some((c) => /^[1-7]/.test(c))) break // an empty cell after the bidding ends it
+      continue
+    }
+    calls.push(x.call)
+  }
+  while (calls.length && calls[calls.length - 1] === 'P') calls.pop()
+  if (!calls.some((c) => /^[1-7]/.test(c))) return null
+  calls.push('P', 'P', 'P')
+  return { dealer: seq[first]?.seat ?? seats[0], calls }
+}
+
+/** One auction cell → 'P' 'X' 'XX' '3N' '1S'; '-' a dash; '?' unreadable; 'END' for "all pass"; null if empty. */
 async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w: Workers): Promise<string | null> {
   const bl = blobs(p, cell, Math.max(2, lh * 0.08))
   // Ink cut at the cell's left edge spills over from the column before ("pass" written long).
@@ -671,13 +693,14 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
         y1 = Math.max(y1, y + 1)
         break
       }
-  if (y1 - y0 < lh * 0.3) return 'P' // a dash
+  if (y1 - y0 < lh * 0.3) return '-' // a dash
   const r = await w.page.recognize(p.canvas, { rectangle: rect(p, x0 - 6, y0 - 6, x1 - x0 + 12, y1 - y0 + 12) })
   const t = r.data.text.replace(/[()¹²³*:]/g, ' ').trim()
   if (/all|throughout/i.test(t)) return 'END'
-  if (/^pass/i.test(t) || /^[—–_\-=~]+$/.test(t.replace(/\s/g, ''))) return 'P'
-  if (/^r(e)?dbl/i.test(t)) return 'XX'
-  if (/^dbl|^dble|^x$/i.test(t)) return 'X'
+  if (/^pass/i.test(t)) return 'P'
+  if (/^[—–_\-=~]+$/.test(t.replace(/\s/g, ''))) return '-'
+  if (/^r(e)?dbl|^redoub/i.test(t)) return 'XX'
+  if (/^dbl|^dble|^doub|^x$/i.test(t)) return 'X'
   // Level: the first blob, read as a single digit 1-7. A blob as wide as it is high is the level
   // touching its symbol ("2♣" in one piece): read a digit's width of it first.
   const h = y1 - y0
@@ -751,7 +774,7 @@ function readVul(text: string): Vul | null {
   return null
 }
 
-function readContractText(text: string): { contract: string; declarer: Seat | null } | null {
+export function readContractText(text: string): { contract: string; declarer: Seat | null } | null {
   const c = /contract:?\s*([1-7])\s*(NT|N|[♠♥♦♣])\s*(XX|X|dbl)?/i.exec(text)
   if (c) {
     const st = c[2].toUpperCase().startsWith('N') ? 'N' : 'SHDC'[SUITS.indexOf(c[2] as (typeof SUITS)[number])]
@@ -760,22 +783,29 @@ function readContractText(text: string): { contract: string; declarer: Seat | nu
   const m =
     /(doubled )?contract (?:is|of) (one|two|three|four|five|six|seven) (no|spade|heart|diamond|club)/i.exec(text) ??
     /(doubled )?(one|two|three|four|five|six|seven) (no|spade|heart|diamond|club)s?(?: trumps?)? contract/i.exec(text)
-  if (!m) return null
-  const who = /\b(North|South|East|West)'s\b[^.]*contract/i.exec(text)
+  // "South's spade slam", "a grand slam in hearts".
+  const slam = m ? null : /(doubled )?(?:(grand|small) )?(?:(no|spade|heart|diamond|club)s?(?: trumps?)? slam|slam in (no|spade|heart|diamond|club))/i.exec(text)
+  if (!m && !slam) return null
+  const who = /\b(North|South|East|West)['’]s\b[^.]*(contract|slam)/i.exec(text)
   return {
-    contract: NUM[m[2].toLowerCase()] + STRAIN[m[3].toLowerCase()] + (m[1] ? 'X' : ''),
-    declarer: who ? (who[1][0] as Seat) : /\byour\b[^.]*contract/i.test(text) ? 'S' : null,
+    contract: m
+      ? NUM[m[2].toLowerCase()] + STRAIN[m[3].toLowerCase()] + (m[1] ? 'X' : '')
+      : (slam![2]?.toLowerCase() === 'grand' ? '7' : '6') + STRAIN[(slam![3] ?? slam![4]).toLowerCase()] + (slam![1] ? 'X' : ''),
+    declarer: who ? (who[1][0] as Seat) : /\byour\b[^.]*(contract|slam)/i.test(text) ? 'S' : null,
   }
 }
 
 const CARD = String.raw`([♠♥♦♣])\s?(10|[AKQJ2-9])\b`
 const WORDCARD = String.raw`(ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s?\b`
-const LEADVERB = String.raw`\b(?:leads?|led|leading|tries|try|opens?|starts?)\s+(?:with\s+|off\s+)?(?:the\s+)?`
+const LEADVERB = String.raw`\b(?:leads?|led|leading|tries|try|opens?|starts?)\s+(?:with\s+|off\s+|of\s+)?(?:the\s+)?`
+/** Suit first: "the diamond four". */
+const SUITRANK = String.raw`(spade|heart|diamond|club) (ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two)\b`
 /** Stated outright ("♠Q led", "Opening lead: ♥J"), then said in the text ("West leads the ♣10", "the ♦K lead"). */
 const LEAD_LABEL = [new RegExp(CARD + String.raw`\s*(?:is\s+|was\s+)?led\b`, 'i'), new RegExp(String.raw`opening lead:?\s*(?:is\s+)?(?:the\s+)?` + CARD, 'i')]
-const LEAD_TEXT: [RegExp, 'sym' | 'word'][] = [
+const LEAD_TEXT: [RegExp, 'sym' | 'word' | 'suitword'][] = [
   [new RegExp(LEADVERB + CARD, 'gi'), 'sym'],
   [new RegExp(LEADVERB + WORDCARD, 'gi'), 'word'],
+  [new RegExp(LEADVERB + SUITRANK, 'gi'), 'suitword'],
   [new RegExp(String.raw`\bthe\s+` + CARD + String.raw`\s*lead\b`, 'gi'), 'sym'],
   [new RegExp(String.raw`\bthe\s+` + WORDCARD + String.raw`\s*(?:is\s+|was\s+)?led\b`, 'gi'), 'word'],
 ]
@@ -794,7 +824,10 @@ export function readLead(text: string): string {
     re.lastIndex = 0
     const m = re.exec(text)
     if (m && (!best || m.index < best.at))
-      best = { at: m.index, card: kind === 'sym' ? symCard(m[1], m[2]) : wordCard(m[1], m[2]) }
+      best = {
+        at: m.index,
+        card: kind === 'sym' ? symCard(m[1], m[2]) : kind === 'word' ? wordCard(m[1], m[2]) : wordCard(m[2], m[1]),
+      }
   }
   return best?.card ?? ''
 }
@@ -939,6 +972,7 @@ export async function createOcr(): Promise<Ocr> {
     const texts: string[] = []
     // Lines anywhere on the page that mention the lead – it's often printed beside the diagram ("♠Q led").
     const leadLines: string[] = []
+    let textContract: ReturnType<typeof readContractText> = null
     for (const img of images) {
       const { p, lines, hands, templates } = await readImage(img)
       const allText = lines.map((l) => l.t).join('\n')
@@ -983,21 +1017,18 @@ export async function createOcr(): Promise<Ocr> {
             .join(' '),
         )
       }
-      if (!board.contract) {
-        const c = readContractText(allText) ?? readContractText(text)
-        if (c) {
-          board.contract = c.contract
-          board.declarer = c.declarer
-        }
-      }
+      textContract ??= readContractText(allText) ?? readContractText(text)
     }
     board.text = texts.join('\n\n')
-    if (board.dealer && board.auction.length && !board.auction.includes('?')) {
-      const c = contractFromAuction(board.dealer, board.auction)
-      if (c) {
-        board.contract = c.contract
-        board.declarer = c.declarer
-      }
+    const fromAuction =
+      board.dealer && board.auction.length && !board.auction.includes('?')
+        ? contractFromAuction(board.dealer, board.auction)
+        : null
+    // The text names the contract outright; an auction read in part (a row lost) ends lower.
+    const c = textContract && fromAuction?.contract.slice(0, 2) !== textContract.contract.slice(0, 2) ? textContract : fromAuction
+    if (c) {
+      board.contract = c.contract
+      board.declarer = c.declarer
     }
     if (board.contract && !board.declarer) board.declarer = 'S'
     board.lead = readLead(leadLines.join('\n')) || readLead(board.text)
