@@ -442,6 +442,12 @@ export default function HomeworkEditor() {
   const saveBoard = (q: Question, board: Board | null) =>
     run('שומר…', async () => {
       const sol = solutions.get(q.id)?.board
+      // A board that never had a position gets the one its text describes (as on import) – a coach
+      // fixing an OCR draft makes it 'manual', and the position was only read from 'ocr' drafts.
+      if (board && !board.played?.length && !q.board?.played?.length) {
+        const pos = autoPosition(board, sol?.hands)
+        if (pos) board = { ...board, played: pos.real ?? pos.masked }
+      }
       if (board && sol) {
         const deal = completeDeal(board, sol.hands)
         const real =
