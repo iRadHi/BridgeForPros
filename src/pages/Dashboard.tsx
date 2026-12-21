@@ -107,11 +107,13 @@ function PlayerDashboard({ me }: { me: Profile }) {
       (qid) => myAnswers.get(qid),
     )
 
+  // Newest homework first (by due date, as in "השיעורים שלי"; no due date goes last).
+  const newestFirst = (a: PRow, b: PRow) => (b.due_date ?? '').localeCompare(a.due_date ?? '')
   // Still to do until it's both submitted and fully done (pressing "הגש" half-way doesn't finish it).
   const open = rows
     .filter((r) => !r.submissions[0]?.feedback_at && (!submitted(r) || !finished(r)))
-    .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
-  const waiting = rows.filter((r) => !r.submissions[0]?.feedback_at && submitted(r) && finished(r))
+    .sort(newestFirst)
+  const waiting = rows.filter((r) => !r.submissions[0]?.feedback_at && submitted(r) && finished(r)).sort(newestFirst)
   const checked = rows
     .filter((r) => r.submissions[0]?.feedback_at)
     .sort((a, b) => b.submissions[0].feedback_at!.localeCompare(a.submissions[0].feedback_at!))
