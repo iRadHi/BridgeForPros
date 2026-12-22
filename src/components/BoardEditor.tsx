@@ -18,7 +18,7 @@ import {
   type Vul,
 } from '../lib/board'
 import { completeDeal, playablePrefix } from '../lib/play'
-import { readPlay } from '../lib/playText'
+import { autoPosition, readPlay } from '../lib/playText'
 
 const showRaw = (h: string) => h.replace(/T/g, '10')
 
@@ -202,7 +202,8 @@ export default function BoardEditor(p: {
   /** Fill the position from the question's text (the same reading as on import). */
   const readFromText = () => {
     if (!preview) return
-    const cards = readPlay(preview)
+    const pos = autoPosition(preview, p.solution?.hands)
+    const cards = pos?.real ?? pos?.masked ?? readPlay(preview)
     set({ played: cards.map(showCard).join(' ') })
     if (!cards.length) setErrors(['לא מצאתי בטקסט קלפים ששוחקו'])
   }

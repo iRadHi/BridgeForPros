@@ -1620,6 +1620,16 @@ table.data tr.player-lessons td {
   color: #8a5a00;
   background: #fbefd0;
 }
+.q-board.closed {
+  color: #a12622;
+  background: #fbe3e1;
+}
+.board-closed {
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #a12622;
+  background: #fbe3e1;
+}
 .q-board.ok {
   color: var(--green);
   background: #dcefe1;

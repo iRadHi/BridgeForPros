@@ -25,6 +25,11 @@ export interface Board {
    * The coach sets it on the play table; play starts from there. Missing = start at the lead.
    */
   played?: string[]
+  /**
+   * What checkBoard found when the board was last saved. Not empty = players can't play it yet;
+   * missing = saved before boards were checked (playable).
+   */
+  issues?: string[]
   /** 'ocr' = read from the image, 'player' = fixed by a player; both not yet checked by the coach. */
   source: 'ocr' | 'manual' | 'player'
 }

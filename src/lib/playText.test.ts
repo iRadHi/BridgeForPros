@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { emptyBoard, type Board } from './board'
 import fixtures from './__fixtures__/playText.json'
+import withSolution from './__fixtures__/playText1912.json'
+import type { Seat } from './board'
+import { seatsOfPlay } from './play'
 import { autoPosition, readPlay } from './playText'
 
 /** The 56 questions whose play was written out by hand (05/12–28/11 homework). */
@@ -37,6 +40,28 @@ describe('readPlay on the questions written out by hand', () => {
     console.log(`cards read ${read}/${all}, boards complete ${full}/${results.length}`)
     console.log(results.filter((r) => r.n < r.want.length).map((r) => `${r.key} ${r.n}/${r.want.length}: ${r.got.join(' ')}`).join('\n'))
     expect(read / all).toBeGreaterThan(0.5)
+  })
+})
+
+/**
+ * The 19/12 homework, with the solution's hands: every card and the seat that must decide. Two cards the
+ * text leaves open are the reader's choice: which of dummy's equal ♠KQ wins (SET2_3), dummy's discard (SET3_1).
+ */
+describe('autoPosition with the solution hands', () => {
+  it.each(withSolution.map((f) => [f.key, f] as const))('%s', (_, f) => {
+    const q = { ...emptyBoard(), text: f.text, contract: f.contract, declarer: f.declarer, lead: f.lead, hands: f.hands } as Board
+    const pos = autoPosition(q, f.solHands as Board['hands'] | null)
+    const cards = pos?.real ?? pos?.masked ?? readPlay(q)
+    expect(cards.join(' ')).toBe(f.played)
+    // One more card: whoever plays it is to move.
+    const seats = seatsOfPlay(f.contract, f.declarer as Seat, [...cards, 'Sx'])
+    expect(seats[seats.length - 1]).toBe(f.turn)
+  })
+
+  it('stops at the question when the OCR reads "you" as "vou"', () => {
+    const f = withSolution.find((x) => x.key === 'SET2_4')!
+    const q = { ...emptyBoard(), text: f.text.replace('do you plan', 'do vou plan'), contract: f.contract, declarer: f.declarer, lead: f.lead, hands: f.hands } as Board
+    expect(autoPosition(q, f.solHands as Board['hands'])?.real?.join(' ')).toBe(f.played)
   })
 })
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { check, db, imageUrl, type Question, type Solution } from '../lib/api'
 import type { Board } from '../lib/board'
+import { checkBoard } from '../lib/checkBoard'
 import { maskPlayed } from '../lib/play'
 import BoardDiagram from './BoardDiagram'
 import BoardEditor from './BoardEditor'
@@ -47,6 +48,8 @@ export default function PlayerBoard({
   const send = async (fixed: Board | null) => {
     // Cards of hidden hands stay hidden from the other players (as in the coach's position).
     if (fixed?.played) fixed = { ...fixed, played: maskPlayed(fixed, fixed.played) }
+    // A person set the position: only the rules of the game are checked.
+    if (fixed) fixed = { ...fixed, issues: checkBoard(fixed, solution?.board?.hands, true) }
     setBusy(true)
     setError(null)
     try {
@@ -68,9 +71,13 @@ export default function PlayerBoard({
 
   return (
     <>
-      <button type="button" className="gold small play-btn" onClick={play}>
-        ▶ שחק את הבורד
-      </button>
+      {board.issues?.length ? (
+        <p className="muted small">🔒 הבורד עוד לא מוכן למשחק – המאמן בודק אותו. אפשר לענות על השאלה לפי התמונה.</p>
+      ) : (
+        <button type="button" className="gold small play-btn" onClick={play}>
+          ▶ שחק את הבורד
+        </button>
+      )}
       {playing && (
         <PlayTable
           board={board}

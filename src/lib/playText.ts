@@ -37,13 +37,20 @@ export function normalize(text: string): string {
   let t = ' ' + text.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ') + ' '
   t = t.replace(/([♠♥♦♣])\s?(10|[AKQJ2-9])\b/g, (_, s: string, r: string) => `the ${NUMWORD[r]} of ${SYM[s]}`)
   t = t.replace(/\bthe the\b/gi, 'the')
+  // The OCR often reads "you" as "vou" and "plan" as "pian".
+  t = t.replace(/\bvou(r?)\b/gi, 'you$1').replace(/\bpian\b/gi, 'plan')
   // Contracts and bids aren't cards: "South's four heart contract", "three no trumps", "a small slam".
   t = t.replace(/\b(one|two|three|four|five|six|seven)\s+(no[- ]?trumps?|spades?|hearts?|diamonds?|clubs?)\b/gi, 'a contract')
   t = t.replace(/\b(small|grand) slam\b/gi, 'slam')
+  // "the spade jack" → "the jack of spades".
+  t = t.replace(new RegExp(String.raw`\b(${SUITS_RE}) (${RANKS_RE}|deuce)\b(?! of)`, 'gi'), (_, suit: string, r: string) => `${r} of ${suit}s`)
+  t = t.replace(/\bdeuce\b/gi, 'two')
   // "the queen, king and ace" (no suit) → "the queen, the king and the ace".
   t = t.replace(new RegExp(String.raw`\bthe ((?:${RANKS_RE})(?:\s*,\s*(?:${RANKS_RE}))*\s*,?\s+and\s+(?:${RANKS_RE}))\b(?! of)`, 'gi'), (_, ranks: string) =>
     ranks.split(/\s*,\s*|\s+and\s+/).map((r) => 'the ' + r).join(', '),
   )
+  // "the five and the nine of diamonds" (not "dummy's ace and the nine…") → "the five and nine of diamonds".
+  t = t.replace(new RegExp(String.raw`\bthe (${RANKS_RE}) and the (${RANKS_RE}) of\b`, 'gi'), 'the $1 and $2 of')
   // "the king, ace and queen of spades" → each with its suit.
   const list = new RegExp(String.raw`\b((?:${RANKS_RE})(?:\s*,\s*(?:${RANKS_RE}))*\s*,?\s+and\s+(?:${RANKS_RE}))\s+of\s+(${SUITS_RE})s?\b`, 'gi') // prettier-ignore
   t = t.replace(list, (_, ranks: string, suit: string) =>
@@ -54,6 +61,11 @@ export function normalize(text: string): string {
   )
   // "the ace and another club" → "the ace of clubs and another club".
   t = t.replace(new RegExp(String.raw`\b(${RANKS_RE}) and another (${SUITS_RE})\b`, 'gi'), '$1 of $2s and another $2')
+  // "West discards a spade when you return the three of hearts": the lead comes first.
+  t = t.replace(
+    /(\b(?:your partner|partner|north|south|east|west)\s+(?:discards|throws)\s[^.,;]*?)\s+when\s+((?:you|declarer|the declarer|he|north|south|east|west)\s+(?:leads?|returns?|cash|cashes|plays?)\b[^.,;]*)/gi,
+    '$2, $1',
+  )
   return t
 }
 
@@ -77,7 +89,7 @@ function verbOf(c: string): Verb | null {
   if (/\b(draws?|drew|draw) (the )?(remaining )?trumps|\brounds of trumps\b|\b(two|three|four|five) (further |more )?rounds\b|\brounds? of (spades|hearts|diamonds|clubs) are\b/i.test(c)) return 'stop'
   if (/\bover-?ruff/i.test(c)) return 'ruff'
   if (/\bruff|\btrumps (a|his|the)\b/i.test(c)) return 'ruff'
-  if (/\bdiscard|\bthrow|\bthrew|\bshows? out|\blet go|\bspare\b/i.test(c)) return 'discard'
+  if (/\bdiscard|\bthrow|\bthrew|\bshed|\bshows? out|\blet go|\bspare\b/i.test(c)) return 'discard'
   if (/\b(holds?|allowed to hold)\b/i.test(c) && !/\b(hold|holds) (the )?(ace|king|queen)/i.test(c)) return 'holds'
   if (/\bwins?\b|\bwon\b|\bwinning\b|\bcaptur|\btakes?\b|\btaken\b/i.test(c)) return 'win'
   if (/\blow from (both hands|dummy|the table|hand)|\bplay(s|ing)? low\b|\bduck/i.test(c)) return 'low'
@@ -115,7 +127,7 @@ function mentionsOf(c: string, ctx: { hero: Seat | null; declarer: Seat; last: S
 }
 
 /** Who "you" are: the defender whose hand the question shows, the leader if "you lead", else declarer. */
-function heroOf(b: Board, declarer: Seat, text: string): Seat {
+export function heroOf(b: Board, declarer: Seat, text: string): Seat {
   const lho = nextSeat(declarer)
   const shownDef = [lho, partner(lho)].filter((s) => b.hands[s])
   if (shownDef.length === 1) return shownDef[0]
@@ -124,14 +136,23 @@ function heroOf(b: Board, declarer: Seat, text: string): Seat {
   return declarer
 }
 
-/** The cards played, as the text tells it (from the opening lead). [] = nothing usable. */
-export function readPlay(b: Board): string[] {
-  if (!b.contract || !b.declarer || !b.text) return []
+/**
+ * The cards played, as the text tells it (from the opening lead). [] = nothing usable.
+ * full = the whole deal, when the solution shows it: then every named card has a known owner.
+ */
+export const readPlay = (b: Board, full?: Board['hands']): string[] => readStory(b, full).cards
+
+/** The same, with the first piece of the text the reading isn't sure of (unread = undefined: all of it was read). */
+export function readStory(b: Board, full?: Board['hands']): { cards: string[]; unread?: string } {
+  if (!b.contract || !b.declarer || !b.text) return { cards: [], unread: b.text }
   const declarer = b.declarer
   const trump = trumpOf(b.contract)
   const hero = heroOf(b, declarer, b.text)
   const held: Partial<Record<Seat, Set<string>>> = {}
-  for (const s of SEATS) if (b.hands[s]) held[s] = new Set(cardsOf(b.hands[s]!))
+  for (const s of SEATS) {
+    const h = full?.[s] ?? b.hands[s]
+    if (h) held[s] = new Set(cardsOf(h))
+  }
   const holder = (card: string) => SEATS.find((s) => held[s]?.has(card))
 
   const played: string[] = []
@@ -141,7 +162,7 @@ export function readPlay(b: Board): string[] {
   let last: Seat | null = null
 
   /** Small cards put in for seats the text skipped, in this sentence: a card named later may belong there. */
-  let fillers: { index: number; seat: Seat; trickStart: number }[] = []
+  let fillers: { index: number; seat: Seat; trickStart: number; guess?: boolean }[] = []
   let trickStart = 0
   const ledSuit = () => trick[0]?.card[0]
   const lowest = (s: Seat, suit: string) =>
@@ -172,24 +193,41 @@ export function readPlay(b: Board): string[] {
     return true
   }
   /**
-   * "The declarer cashes the ace and king of clubs, your partner playing the two and five": a card for
-   * a seat that got a small card in an earlier trick of this sentence goes there, if no trick changes hands.
+   * A card named after the seat already got a small card ("the six of hearts to the ace, your partner
+   * playing the three") replaces that small card, if no trick changes hands. In the trick being played,
+   * or the one just finished; older = an earlier trick of this sentence ("the ace and king of clubs,
+   * your partner playing the two and five").
    */
-  const backfill = (seat: Seat, card: string): boolean => {
-    const f = fillers.find((x) => x.seat === seat && x.trickStart < trickStart && played[x.index][0] === card[0])
+  const backfill = (seat: Seat, card: string, older: boolean): boolean => {
+    const recent = trick.length ? trickStart : trickStart - 4
+    const f = fillers.find((x) => x.seat === seat && (older ? x.trickStart < trickStart : x.trickStart === recent))
     if (!f) return false
+    const was = played[f.index]
     const h = held[seat]
+    if (card[1] === 'x') {
+      if (was[0] === card[0]) return true
+      if (h) {
+        const low = lowest(seat, card[0])
+        if (!low) return false
+        card = low
+      }
+    }
     if (h && !h.has(card)) return false
+    const led = played[f.trickStart][0]
+    // Another suit: a discard, so never in place of a known hand's card that followed suit.
+    if (h && (card[0] === led) !== (was[0] === led)) return false
     const cards = played.slice(f.trickStart, f.trickStart + 4)
     const seats = [...Array(4)].reduce<Seat[]>((a, _, i) => [...a, i ? nextSeat(a[i - 1]) : seatOfIndex(f.trickStart)], [])
-    const before = trickWinner(cards.map((c, i) => ({ seat: seats[i], card: c })), trump)
-    const after = trickWinner(cards.map((c, i) => ({ seat: seats[i], card: i === f.index - f.trickStart ? card : c })), trump)
-    if (before !== after) return false
+    const winner = (own: string) =>
+      trickWinner(cards.map((c, i) => ({ seat: seats[i], card: i === f.index - f.trickStart ? own : c })), trump)
+    if (winner(was) !== winner(card)) return false
     if (h) {
-      h.add(played[f.index])
+      h.add(was)
       h.delete(card)
     }
     played[f.index] = card
+    const now = trick.find((p) => p.seat === seat)
+    if (now && f.trickStart === trickStart) now.card = card
     fillers = fillers.filter((x) => x !== f)
     return true
   }
@@ -211,9 +249,17 @@ export function readPlay(b: Board): string[] {
     const led = ledSuit()
     if (!led) return false
     const h = held[turn]
-    if (h && ![...h].some((c) => c[0] === led)) return false
-    fillers.push({ index: played.length, seat: turn, trickStart })
-    return put(led + 'x')
+    let suit = led
+    if (h && ![...h].some((c) => c[0] === led)) {
+      // Out of the suit: a small card of the longest side suit, until the text says which.
+      const count = (s: string) => [...h].filter((c) => c[0] === s).length
+      suit = [...'SHDC'].filter((s) => s !== trump && count(s)).sort((a, z) => count(z) - count(a))[0]
+      if (!suit) return false
+    }
+    fillers.push({ index: played.length, seat: turn, trickStart, guess: suit !== led })
+    if (!put(suit + 'x')) return false
+    lastSuit = led
+    return true
   }
   /** Bring play round to this seat (filling skipped seats); a lead finishes the trick first. */
   const reach = (seat: Seat, leading: boolean): boolean => {
@@ -238,25 +284,47 @@ export function readPlay(b: Board): string[] {
 
   // The narrative ends where the question starts.
   const story = normalize(b.text).split(/\?|\b(?:how (?:do|should|would|will) you|what (?:now|next|do|is|should|card)|which card|plan the (?:play|defence))\b/i)[0]
+  // "Ace of spades, four, five, three. Two of spades, six, jack, ten.": each trick's cards in order.
+  const listed = new RegExp(String.raw`^\W*(?:the )?(${RANKS_RE}) of (${SUITS_RE})s?((?:,\s*(?:${RANKS_RE}))*),?\s*\.?\s*$`, 'i')
+  const tricks = story.split(/(?<=\.)\s+/).filter((x) => x.trim())
+  if (tricks.length && tricks.every((x) => listed.test(x)) && tricks.some((x) => x.includes(','))) {
+    for (const x of tricks) {
+      const [, first, suit, rest] = listed.exec(x)!
+      for (const rank of [first, ...rest.split(/,\s*/).filter(Boolean)]) {
+        const card = SUITWORD[suit.toLowerCase()] + RANKWORD[rank.trim().toLowerCase()]
+        if (!(played.length === 1 && played[0] === card) && !put(card)) return { cards: played, unread: x }
+      }
+    }
+    return { cards: played }
+  }
   const clauses = story.split(/(?<=[.;:!])\s+|,\s+|\s+(?:and then|then|and|but|when|while|after which)\s+/i)
   let prevVerb: Verb | null = null
+  /** A clause passed over that may describe play. */
+  let doubt: string | undefined
+  /** The clause before cashed cards: more cards listed after it are leads too ("the king and ace of spades"). */
+  let cashing = false
+  /** Leads made since the last clause with a verb of its own. */
+  let leads = 0
   /** Who made the last lead: a clause going on from a lead leads again only for that seat. */
   let lastLeader: Seat | null = null
   let prevSubject: Seat | undefined
 
   const sentences = story.split(/(?<=[.;!])\s+/)
   let sentenceAt = 0
-  for (const clause of clauses) {
-    // A new sentence: small cards put in before it stay put.
+  for (const [at, clause] of clauses.entries()) {
+    if (!/\w/.test(clause)) continue
+    // A new sentence: small cards put in before it stay put (not a discard nobody named yet).
     const sIdx = sentences.findIndex((x) => x.includes(clause))
     if (sIdx > sentenceAt) {
       sentenceAt = sIdx
-      fillers = []
+      fillers = fillers.filter((x) => x.guess)
     }
     // A clause with no verb goes on with the last one ("…the ace of clubs, then the two").
     const own = verbOf(clause)
     const verb: Verb | null = own ?? prevVerb
-    if (verb === 'stop') break
+    if (verb === 'stop') return { cards: played, unread: clause }
+    if (own) cashing = own === 'lead' && /\bcash|\bplays? off/i.test(clause)
+    if (own === 'lead') leads = 0
     const seatsAt = [...clause.matchAll(new RegExp(String.raw`\b${SEAT_RE}\b(?!'s)`, 'gi'))].map((m) => ({
       at: m.index!,
       seat: seatWord(m[0], hero, declarer, last),
@@ -278,10 +346,10 @@ export function readPlay(b: Board): string[] {
       const led = ledSuit()
       const where = /\bin (dummy|hand)\b/i.exec(clause)
       const seat = where ? (where[1] === 'dummy' ? partner(declarer) : declarer) : (subject ?? turn)
-      if (!led || !reach(seat, false) || !held[seat]) return played
+      if (!led || !reach(seat, false) || !held[seat]) return { cards: played, unread: clause }
       const top = trick.filter((p) => p.card[0] === led).sort((a, z) => RANK_ORDER(a.card) - RANK_ORDER(z.card))[0]
       const over = [...held[seat]!].filter((c) => c[0] === led && RANK_ORDER(c) < RANK_ORDER(top.card)).sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))[0]
-      if (!over || !put(over)) return played
+      if (!over || !put(over)) return { cards: played, unread: clause }
       continue
     }
 
@@ -289,34 +357,72 @@ export function readPlay(b: Board): string[] {
       // "you play low from dummy", "playing low from both hands".
       const seats = /both hands/i.test(clause) ? 2 : 1
       for (let i = 0; i < seats; i++) {
-        if (!trick.length) return played
-        if (!filler()) return played
+        if (!trick.length) return { cards: played, unread: clause }
+        if (!filler()) return { cards: played, unread: clause }
       }
       continue
     }
     if (verb === 'follow' && !ms.length) {
       // "both opponents follow", "East following suit".
       if (/\bboth\b|\ball\b/i.test(clause)) {
-        while (trick.length) if (!filler()) return played
+        while (trick.length) if (!filler()) return { cards: played, unread: clause }
       } else if (subject) {
-        if (!reach(subject, false) || !filler()) return played
+        // Their small card is already down.
+        if (fillers.some((f) => f.seat === subject && f.trickStart === (trick.length ? trickStart : trickStart - 4))) continue
+        if (!reach(subject, false) || !filler()) return { cards: played, unread: clause }
       }
       continue
     }
-    if (verb === 'discard' && !ms.length) return played
+    if (verb === 'discard' && !ms.length) return { cards: played, unread: clause }
+    // "You test the hearts": a small one from the hand to move.
+    const tested = own ? /\btests? (?:the )?(spade|heart|diamond|club)s\b/i.exec(clause) : null
+    if (tested && !(ms[0]?.at < tested.index)) {
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      if (!put(SUITWORD[tested[1].toLowerCase()] + 'x')) return { cards: played, unread: clause }
+      if (!ms.length) continue
+    }
     if (verb === 'ruff' && !ms.length) {
       // "which declarer ruffs", "South ruffs".
-      if (!trump || !trick.length) return played
+      if (!trump || !trick.length) return { cards: played, unread: clause }
       const who = subject ?? turn
-      if (!reach(who, false)) return played
-      if (!put(trump + 'x')) return played
+      if (!reach(who, false)) return { cards: played, unread: clause }
+      if (!put(trump + 'x')) return { cards: played, unread: clause }
       continue
     }
 
+    // "the five on your king": the king was played first when its seat comes first in the trick.
+    if (ms.length === 2 && ms[1].owner && /\s(on|under)\s*$/i.test(clause.slice(0, ms[1].at))) {
+      const other = before(ms[0].at) ?? subject
+      const order = (s: Seat) => (SEATS.indexOf(s) - SEATS.indexOf(turn) + 4) % 4
+      if (other && order(ms[1].owner) < order(other)) {
+        ms[0].owner ??= other
+        ms.reverse()
+      }
+    }
+    // "ruffs a diamond" with no trick on the table: led from the hand to move, ruffed in the other.
+    if (verb === 'ruff' && !trick.length && trump && ms.length === 1 && ms[0].rank === 'x' && ms[0].suit !== trump && sameSide(turn, declarer)) {
+      if (!put(ms[0].suit + 'x') || !reach(partner(seatOfIndex(played.length - 1)), false) || !put(trump + 'x')) return { cards: played, unread: clause }
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      continue
+    }
+    // "On the third round of spades he discards…": the hand to move leads its top spade.
+    const round = /\bon the (?:second|third|fourth|next) (?:round of )?(spade|heart|diamond|club)s?\b/i.exec(clause)
+    const thrower = ms.length ? (SEATS.find((s) => held[s]?.has(`${ms[0].suit}${ms[0].rank}`)) ?? subject) : undefined
+    if (verb === 'discard' && round && trick.some((p) => p.seat === thrower)) while (trick.length) if (!filler()) return { cards: played, unread: clause }
+    if (verb === 'discard' && round && !trick.length && held[turn]) {
+      const suit = SUITWORD[round[1].toLowerCase()]
+      const top = [...held[turn]!].filter((c) => c[0] === suit).sort((a, z) => RANK_ORDER(a) - RANK_ORDER(z))[0]
+      if (!top || !put(top)) return { cards: played, unread: clause }
+    }
+
+    // Play with no card named ("you run your winners"): nothing was put down for it.
+    if (own && !ms.length && own !== 'holds' && /\b(trumps?|spades?|hearts?|diamonds?|clubs?|suit|rounds?|winners?|tricks?)\b/i.test(clause)) doubt ??= clause
+    /** "…playing the four and the knave": the next clause is just another card. */
+    const more = new RegExp(String.raw`^\s*(?:the )?(?:${RANKS_RE})\b[^\w]*$`, 'i').test(clauses[at + 1] ?? '')
     for (const [i, m] of ms.entries()) {
       // The card's suit: named, else the suit led / last mentioned.
       let suit = m.suit ?? (verb === 'ruff' && i > 0 ? (trump ?? undefined) : (ledSuit() ?? lastSuit))
-      if (!suit) return played
+      if (!suit) return { cards: played, unread: clause }
       let rank = m.rank ?? 'x'
       if (verb === 'ruff' && trump && trick.length && m.suit === undefined) suit = trump
       const card = suit + rank
@@ -329,14 +435,37 @@ export function readPlay(b: Board): string[] {
         continue
       }
       leadSkipped = true
-      let seat = known ?? m.owner ?? (isLead && !trick.length ? turn : undefined) ?? before(m.at) ?? passive ?? (i === 0 ? subject : undefined) ?? turn
-      if (rank !== 'x' && backfill(seat, card)) continue
+      // "A club is returned": nobody named, so whoever won the trick leads.
+      if (verb === 'lead' && own && i === 0 && trick.length && !known && !m.owner && !before(m.at) && !passive && !subject)
+        while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      // Named again ("your queen under dummy's king"): already on the table.
+      if (rank !== 'x' && !known && played.includes(card)) {
+        fillers = fillers.filter((x) => played[x.index] !== card)
+        continue
+      }
+      let seat = known ?? m.owner ?? (isLead && !trick.length ? turn : undefined) ?? (verb === 'discard' && i > 0 ? passive : undefined) ?? before(m.at) ?? passive ?? (i === 0 ? subject : undefined) ?? turn
+      if (verb !== 'lead' || !own || m.at > 0) {
+        const done = trick.some((p) => p.seat === seat)
+        const follows = verb === 'play' || verb === 'follow' || verb === 'discard'
+        if (follows && (leads > 1 || ms.length > 1 || more) && backfill(seat, card, true)) continue
+        if ((done || !trick.length) && (rank !== 'x' || verb === 'discard') && backfill(seat, card, false)) continue
+      }
       // The first card of a lead clause leads; later ones ("to dummy's ace") follow in the trick.
-      const leading = verb === 'lead' && i === 0 && !m.owner && (own !== null || seat === lastLeader)
+      const cashed = cashing && !own && i === 0 && sameSide(seat, declarer) === sameSide(lastLeader ?? seat, declarer)
+      let leading = verb === 'lead' && i === 0 && (!m.owner || !trick.length) && (own !== null || seat === lastLeader || cashed)
+      if (cashed && seat !== lastLeader) {
+        // The next winner is in the other hand: a small card to it.
+        while (trick.length) if (!filler()) return { cards: played, unread: clause }
+        if (turn !== seat && (!put(suit + 'x') || !reach(seat, false))) return { cards: played, unread: clause }
+        leading = false
+      }
       if (leading && !trick.length && seat !== turn && sameSide(seat, turn) && sameSide(seat, declarer)) seat = turn
-      if (!reach(seat, leading)) return played
-      if (!trick.length) lastLeader = turn
-      if (!put(card)) return played
+      if (!reach(seat, leading)) return { cards: played, unread: clause }
+      if (!trick.length) {
+        lastLeader = turn
+        leads++
+      }
+      if (!put(card)) return { cards: played, unread: clause }
       rank = ''
     }
     // "You win the ♦K lead": the winner's side plays its lowest winning card.
@@ -348,14 +477,30 @@ export function readPlay(b: Board): string[] {
       for (const s of mates) {
         const over = [...held[s]!].filter((c) => c[0] === led && RANK_ORDER(c) < RANK_ORDER(top.card)).sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))[0]
         if (!over) continue
-        if (!reach(s, false) || !put(over)) return played
+        if (!reach(s, false) || !put(over)) return { cards: played, unread: clause }
         break
       }
     }
     // "which holds" / "is allowed to hold" / "your ace wins": the others played small.
-    if ((verb === 'holds' || (own === 'win' && ms.length)) && trick.length) while (trick.length) if (!filler()) return played
+    if ((verb === 'holds' || (own === 'win' && ms.length)) && trick.length) while (trick.length) if (!filler()) return { cards: played, unread: clause }
   }
-  return played
+  // The question is the defender's to answer: declarer and dummy, if still to play before them, play small.
+  if (hero !== declarer && played.length > 1)
+    while (trick.length && sameSide(turn, declarer) && !trick.some((p) => p.seat === hero)) {
+      const led = ledSuit()
+      if (held[turn] && !lowest(turn, led)) break
+      if (!filler()) break
+    }
+  // "Declarer crosses to his hand and | Which card…": part of the story is missing.
+  const cut = /\b(?:and|but|then|to|the|a|an|with|of|by|on|from|leads?|plays?)\s*$/i.exec(story.replace(/[^\w]+$/, ''))
+  if (cut) doubt ??= '…' + story.trim().slice(-40)
+  return { cards: played, unread: doubt }
+}
+
+/** The whole deal, when the question and the solution's diagram give it. */
+export const fullDeal = (q: Board, solHands?: Board['hands'] | null) => {
+  const deal = completeDeal(q, solHands)
+  return deal && !deal.random.length ? deal.hands : undefined
 }
 
 /**
@@ -365,7 +510,7 @@ export function readPlay(b: Board): string[] {
  */
 export function autoPosition(q: Board, solHands?: Board['hands'] | null): { masked: string[]; real?: string[] } | undefined {
   if (!q.contract || !q.declarer || !q.text) return
-  const cards = readPlay(q)
+  const cards = readPlay(q, fullDeal(q, solHands))
   if (cards.length < 2) return
   const deal = completeDeal({ ...q, played: cards }, solHands)
   if (!deal) return

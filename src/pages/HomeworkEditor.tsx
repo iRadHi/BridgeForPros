@@ -19,6 +19,7 @@ import {
 import type { Board } from '../lib/board'
 import { completeDeal, maskPlayed, playablePrefix } from '../lib/play'
 import { autoPosition } from '../lib/playText'
+import { checkBoard } from '../lib/checkBoard'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
@@ -353,6 +354,7 @@ export default function HomeworkEditor() {
       const pos = autoPosition(qb, sb?.hands)
       if (qNew || pos) qb = { ...qb, played: pos?.masked }
       if (sb) sb = { ...sb, played: pos?.real }
+      qb = { ...qb, issues: checkBoard(qb, sb?.hands) }
       qNew = true
       sNew = !!sb
     }
@@ -411,10 +413,20 @@ export default function HomeworkEditor() {
   const saveSolutionBoard = (q: Question, board: Board | null) =>
     run('שומר…', async () => {
       check(await db().from('question_solutions').update({ board }).eq('question_id', q.id))
+      if (q.board?.issues) {
+        const issues = checkBoard(q.board, board?.hands, !q.board.issues.length)
+        check(await db().from('questions').update({ board: { ...q.board, issues } }).eq('id', q.id))
+      }
       await reload()
     })
 
-  /** The question's position (cards already played), recorded by the coach on the play table. */
+  /** The coach looked at the board and opens it to the players in spite of what the check says. */
+  const approveBoard = (q: Question) =>
+    run('שומר…', async () => {
+      check(await db().from('questions').update({ board: { ...q.board!, issues: [] } }).eq('id', q.id))
+      await reload()
+    })
+
   /**
    * The question's position (cards already played), recorded by the coach on the play table.
    * Players see it before the solution, so cards of hidden hands are masked there (maskPlayed);
@@ -423,8 +435,10 @@ export default function HomeworkEditor() {
   const savePosition = (q: Question, played: string[] | undefined) =>
     run('שומר…', async () => {
       const masked = played && maskPlayed(q.board!, played)
-      check(await db().from('questions').update({ board: { ...q.board!, played: masked } }).eq('id', q.id))
       const sol = solutions.get(q.id)?.board
+      const board = { ...q.board!, played: masked }
+      board.issues = checkBoard(board, sol?.hands, !!played)
+      check(await db().from('questions').update({ board }).eq('id', q.id))
       if (sol)
         check(
           await db()
@@ -442,9 +456,14 @@ export default function HomeworkEditor() {
   const saveBoard = (q: Question, board: Board | null) =>
     run('שומר…', async () => {
       const sol = solutions.get(q.id)?.board
+      const edited = board?.played
       // A board that never had a position gets the one its text describes (as on import) – a coach
       // fixing an OCR draft makes it 'manual', and the position was only read from 'ocr' drafts.
-      if (board && !board.played?.length && !q.board?.played?.length) {
+      // So does a board whose position is still the one read from the draft: the draft's hands or
+      // contract may have been wrong. A position the coach recorded or changed stays.
+      const draft = q.board?.source === 'ocr' ? autoPosition(q.board, sol?.hands) : undefined
+      const asDraft = !!draft && (board?.played ?? []).join() === (draft.real ?? draft.masked).join()
+      if (board && (asDraft || (!board.played?.length && !q.board?.played?.length))) {
         const pos = autoPosition(board, sol?.hands)
         if (pos) board = { ...board, played: pos.real ?? pos.masked }
       }
@@ -462,6 +481,12 @@ export default function HomeworkEditor() {
         )
       }
       if (board?.played) board = { ...board, played: maskPlayed(board, board.played) }
+      // A position the coach changed, or a board already open, is trusted; one read from the text must
+      // be read to its end.
+      const read = board && autoPosition(board, sol?.hands)
+      const changed = !!edited?.length && edited.join() !== (sol?.played ?? q.board?.played ?? []).join()
+      const byHand = q.board?.issues?.length === 0 || (changed && edited.join() !== (read?.real ?? read?.masked)?.join())
+      if (board) board = { ...board, issues: checkBoard(board, sol?.hands, byHand) }
       check(await db().from('questions').update({ board }).eq('id', q.id))
       // The coach checked the board: players' reports on it are handled.
       if (fixes.some((f) => f.question_id === q.id))
@@ -702,6 +727,7 @@ export default function HomeworkEditor() {
               onConvertSolutions={convertSolutions}
               onSaveSolutionBoard={saveSolutionBoard}
               onSavePosition={savePosition}
+              onApproveBoard={approveBoard}
             />
           ))}
           <div className="add-section">

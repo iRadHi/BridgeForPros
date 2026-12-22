@@ -52,6 +52,7 @@ interface Props {
   onConvertSolutions: (t: Task, qs: Question[]) => void
   onSaveSolutionBoard: (q: Question, board: Board | null) => void
   onSavePosition: (q: Question, played: string[] | undefined) => void
+  onApproveBoard: (q: Question) => void
   /** Players' board reports the coach hasn't checked yet. */
   fixes: BoardFix[]
 }
@@ -126,6 +127,7 @@ export default function SectionEditor(p: Props) {
   }
 
   const open = p.questions.find((q) => q.id === openId)
+  const closed = p.questions.filter((q) => q.board?.issues?.length)
 
   // Convert the questions that have no text yet; if all have, offer to re-read the unchecked ones.
   // Questions the coach already checked are never overwritten.
@@ -224,6 +226,16 @@ export default function SectionEditor(p: Props) {
             שאלות ({p.questions.length})
             {p.questions.length > 1 && <span className="muted small"> · גרור כדי לשנות סדר</span>}
           </h4>
+          {closed.length > 0 && (
+            <div className="board-closed row">
+              <strong>🔒 בורדים שממתינים לתיקון (השחקנים לא יכולים לשחק בהם):</strong>
+              {closed.map((q) => (
+                <button key={q.id} type="button" className="secondary small" onClick={() => setOpenId(q.id)}>
+                  שאלה {p.questions.indexOf(q) + 1}
+                </button>
+              ))}
+            </div>
+          )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={p.questions.map((q) => q.id)} strategy={rectSortingStrategy}>
               <div className="q-grid">
@@ -354,6 +366,7 @@ export default function SectionEditor(p: Props) {
           onSaveSolutionBoard={p.onSaveSolutionBoard}
           onConvertSolution={(q) => p.onConvertSolutions(p.task, [q])}
           onSavePosition={p.onSavePosition}
+          onApproveBoard={p.onApproveBoard}
         />
       )}
     </div>
@@ -393,7 +406,9 @@ function QuestionTile({
           <span className="q-text">{q.prompt || 'ללא תמונה'}</span>
         )}
         {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
-        {reported ? (
+        {q.board?.issues?.length ? (
+          <span className="q-board closed">🔒 לתיקון</span>
+        ) : reported ? (
           <span className="q-board player">{q.board?.source === 'player' ? '🛠 שחקן תיקן' : '⚠ דיווח שחקן'}</span>
         ) : (
           q.board && (
@@ -435,6 +450,7 @@ function QuestionSheet(p: {
   onSaveSolutionBoard: (q: Question, board: Board | null) => void
   onConvertSolution: (q: Question) => void
   onSavePosition: (q: Question, played: string[] | undefined) => void
+  onApproveBoard: (q: Question) => void
 }) {
   const [prompt, setPrompt] = useState(p.q.prompt)
   const [manual, setManual] = useState(false)
@@ -470,6 +486,30 @@ function QuestionSheet(p: {
         <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       </label>
       <h4 className="sub">השאלה כטקסט (הכנה למשחק הבורד)</h4>
+      {!!p.q.board?.issues?.length && (
+        <div className="board-closed">
+          <strong>🔒 הבורד סגור למשחק אצל השחקנים</strong>
+          <ul>
+            {p.q.board.issues.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+          <p className="small">
+            תקנו את הנתונים למטה ושמרו. אם חסרים קלפים שכבר שוחקו: פתחו את הבורד, שחקו אותם לפי השאלה ולחצו „שמור כמצב
+            השאלה”. הבורד ייפתח לבד כשיהיה תקין.
+          </p>
+          <button
+            type="button"
+            className="secondary small"
+            disabled={p.disabled}
+            onClick={() => {
+              if (confirm('לפתוח את הבורד לשחקנים למרות הבעיות שנמצאו?')) p.onApproveBoard(p.q)
+            }}
+          >
+            הבורד תקין – פתח בכל זאת
+          </button>
+        </div>
+      )}
       {p.q.board && (
         <button type="button" className="gold small play-btn" onClick={() => setPlaying(true)}>
           ▶ שחק את הבורד
