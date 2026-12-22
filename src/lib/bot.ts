@@ -1,9 +1,9 @@
 /**
  * A bot that plays single-dummy, like a strong player: it sees only what that seat would see at the
  * table (its own hand, dummy once faced, the cards played). For each card it deals the unseen cards
- * many times – fitting the voids shown, the auction and the defenders' leads and signals – solves
- * every deal double-dummy and plays the card that reaches its side's goal (make / beat the contract) on
- * the most deals. As a defender it leads by the conventions (leads.ts) and signals (signals.ts) with
+ * many times – fitting the voids shown, the auction and what the cards played say (leads.ts, signals.ts,
+ * plays.ts) – solves every deal double-dummy and plays the card that reaches its side's goal (make /
+ * beat the contract) on the most deals. As a defender it leads by the conventions (leads.ts) and signals (signals.ts) with
  * cards that cost (almost) nothing.
  */
 import { auctionLimits, fitsLimits, type HandLimits } from './auction'
@@ -11,7 +11,11 @@ import { SEATS, nextSeat, type Board, type Seat } from './board'
 import { cardTricks, ddRequest } from './dd'
 import { RANK_ORDER, legalCards, type PlayState } from './play'
 import { conventionalLead, isNewSuitLead, readLeads } from './leads'
+import { readPlays } from './plays'
 import { readSignals, signalCard, type Clue } from './signals'
+
+/** Deals made for each one kept, when the cards played say which are likely. */
+const POOL = 12
 
 const partner = (s: Seat) => nextSeat(nextSeat(s))
 const sameSide = (a: Seat, b: Seat) => SEATS.indexOf(a) % 2 === SEATS.indexOf(b) % 2
@@ -50,9 +54,9 @@ const asHand = (cards: string[]) => [...'SHDC'].map((s) => cards.filter((c) => c
 
 /**
  * Deals of the cards this player can't see, each a full `left` (cards still held by every seat).
- * Every deal keeps each hidden seat's card count and voids. Deals that fit the auction and the
- * signals (clues) come first, then those that fit the auction only, and only when too few are found
- * the rest.
+ * Every deal keeps each hidden seat's card count and voids. Many deals that fit the auction are made,
+ * and n of them drawn by how likely the cards played so far make them (clues); only when too few fit
+ * the auction, the rest are any deals.
  */
 export function sampleDeals(
   st: PlayState,
@@ -74,11 +78,11 @@ export function sampleDeals(
   // Most constrained seat first.
   const order = [...hidden].sort((a, z) => voids[z].size - voids[a].size)
   const fits: Record<Seat, string[]>[] = []
-  const auctionOnly: Record<Seat, string[]>[] = []
   const loose: Record<Seat, string[]>[] = []
   const myClues = clues.filter((c) => hidden.includes(c.seat))
+  const wanted = myClues.length ? n * POOL : n
 
-  for (let attempt = 0; attempt < budget && fits.length < n; attempt++) {
+  for (let attempt = 0; attempt < budget && fits.length < wanted; attempt++) {
     const rest = [...pool]
     for (let i = rest.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1))
@@ -100,13 +104,20 @@ export function sampleDeals(
     }
     if (!ok) continue
     const fitsAuction = hidden.every((s) => !limits[s] || fitsLimits(asHand([...left[s], ...played[s]]), limits[s]!))
-    const fitsClues = myClues.every((c) => c.ok([...left[c.seat], ...played[c.seat]]))
-    if (fitsAuction && fitsClues) fits.push(left)
-    else if (fitsAuction) {
-      if (auctionOnly.length < n) auctionOnly.push(left)
-    } else if (loose.length < n) loose.push(left)
+    if (fitsAuction) fits.push(left)
+    else if (loose.length < n) loose.push(left)
   }
-  const out = [...fits, ...auctionOnly, ...loose].slice(0, n)
+  // Draw n without repeats, each deal with a chance in proportion to its likelihood.
+  const likely = (left: Record<Seat, string[]>) =>
+    myClues.reduce((w, c) => (c.ok([...left[c.seat], ...played[c.seat]]) ? w : w * c.unless), 1)
+  const drawn =
+    fits.length > n
+      ? fits
+          .map((left) => ({ left, key: Math.log(rnd()) / likely(left) }))
+          .sort((a, b) => b.key - a.key)
+          .map((x) => x.left)
+      : fits
+  const out = [...drawn, ...loose].slice(0, n)
   // The voids can't all be kept (shouldn't happen): play with the real cards rather than nothing.
   return out.length ? out : [st.left]
 }
@@ -214,7 +225,7 @@ export async function botCard(st: PlayState, contract: string, declarer: Seat, b
   if (legal.length === 1) return legal[0]
   const player = playerOf(st.turn, declarer)
   const limits = board.dealer && board.auction.length ? auctionLimits(board.dealer, board.auction) : {}
-  const clues = [...readSignals(st, declarer, contract, player), ...readLeads(st, declarer, contract, player)]
+  const clues = [...readSignals(st, declarer, contract, player), ...readLeads(st, declarer, contract, player), ...readPlays(st, declarer, contract, player)]
 
   // The side to move's goal, counted from the current trick on.
   const level = Number(contract[0])

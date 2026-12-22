@@ -1,0 +1,149 @@
+[
+ {
+  "key": "28/11_SET_2_3",
+  "text": "Against South’s four spade contract you lead the queen of clubs, which is allowed to hold the trick. You continue with the knave and then the ten of clubs and declarer ruffs the third round. The ace of spades is cashed and a small spade led to dummy’s queen, your partner following suit. The queen of diamonds is covered by the king and ace, the knave of diamonds cashed and a diamond ruffed in dummy, South scowling when you show out. The king of clubs is covered by partner's ace and ruffed by declarer, who now leads the eight of hearts. How do you play to this trick?",
+  "contract": "4S",
+  "declarer": "S",
+  "lead": "CQ",
+  "hands": {
+   "N": [
+    "QT93",
+    "943",
+    "Q7",
+    "K872"
+   ],
+   "W": [
+    "62",
+    "KJT762",
+    "93",
+    "QJT"
+   ]
+  },
+  "solHands": {
+   "E": [
+    "85",
+    "Q",
+    "KT8652",
+    "A963"
+   ],
+   "S": [
+    "AKJ74",
+    "A85",
+    "AJ4",
+    "54"
+   ],
+   "N": [
+    "QT93",
+    "943",
+    "Q7",
+    "K872"
+   ],
+   "W": [
+    "62",
+    "KJT762",
+    "93",
+    "QJT"
+   ]
+  },
+  "played": "CQ C2 C3 C4 CJ C7 C6 C5 CT C8 C9 S4 SA S2 S3 S5 S7 S6 SQ S8 DQ DK DA D3 DJ D9 D7 D2 D4 H2 S9 D5 CK CA SJ H6 H8",
+  "turn": "W"
+ },
+ {
+  "key": "12/12_SET_2_5",
+  "text": "West leads the ♥ 4. Declarer wins with the ♥ 10, and plays a diamond to West's king. What should West lead at trick three ?",
+  "contract": "3N",
+  "declarer": "S",
+  "lead": "H4",
+  "hands": {
+   "N": [
+    "AJ9",
+    "96",
+    "QJT863",
+    "KJ"
+   ],
+   "W": [
+    "KQ32",
+    "QJ84",
+    "AK",
+    "543"
+   ]
+  },
+  "solHands": {
+   "E": [
+    "T64",
+    "7532",
+    "75",
+    "8762"
+   ],
+   "N": [
+    "AJ9",
+    "96",
+    "QJT863",
+    "KJ"
+   ],
+   "S": [
+    "875",
+    "AKT",
+    "942",
+    "AQT9"
+   ],
+   "W": [
+    "KQ32",
+    "QJ84",
+    "AK",
+    "543"
+   ]
+  },
+  "played": "H4 H6 H2 HT D2 DK D3 D5",
+  "turn": "W"
+ },
+ {
+  "key": "28/11_SET_1_2",
+  "text": "West leads the two of spades against South's five club contract. You win the ace and continue with a second spade, which declarer ruffs. A trump is played to the king, dummy’s third spade is ruffed and a second round of trumps won by South’s ace, your partner discarding the king of spades. Declarer now leads the queen of diamonds and runs it to your king. How do you continue?",
+  "contract": "5C",
+  "declarer": "S",
+  "lead": "S2",
+  "hands": {
+   "E": [
+    "AQT73",
+    "K62",
+    "KJ7",
+    "53"
+   ],
+   "N": [
+    "965",
+    "A3",
+    "AT94",
+    "KJ92"
+   ]
+  },
+  "solHands": {
+   "S": [
+    "4",
+    "Q985",
+    "Q2",
+    "AQT874"
+   ],
+   "W": [
+    "KJ82",
+    "JT74",
+    "8653",
+    "6"
+   ],
+   "E": [
+    "AQT73",
+    "K62",
+    "KJ7",
+    "53"
+   ],
+   "N": [
+    "965",
+    "A3",
+    "AT94",
+    "KJ92"
+   ]
+  },
+  "played": "S2 S5 SA S4 S3 C4 S8 S6 C7 C6 CK C3 S9 S7 C8 SJ CA SK C2 C5 DQ D3 D4 DK",
+  "turn": "E"
+ }
+]

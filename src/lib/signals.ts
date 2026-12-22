@@ -7,7 +7,7 @@
  * Only the first card a defender plays in a suit (and the first discard) is a signal.
  *
  * The bot gives these signals – only among cards worth the same, so a signal never costs a trick – and
- * reads them: deals where the defenders' signals tell the truth are sampled first.
+ * reads them: deals that contradict a signal are sampled less often (Clue.unless, measured on real play).
  */
 import { SEATS, nextSeat, type Seat } from './board'
 import { RANK_ORDER, trickWinner, trumpOf, type PlayState, type PlayedCard } from './play'
@@ -97,6 +97,8 @@ export function signalCard(st: PlayState, declarer: Seat, contract: string, hand
 export interface Clue {
   seat: Seat
   ok: (dealt: string[]) => boolean
+  /** How likely the card played still is when ok doesn't hold (1 = says nothing, 0 = impossible). */
+  unless: number
 }
 
 /** What the defenders' signals so far say, as read by `reader` (never its own cards). */
@@ -120,20 +122,21 @@ export function readSignals(st: PlayState, declarer: Seat, contract: string, rea
           const honorLed = !isSpot(t[0].card)
           clues.push({
             seat,
+            unless: r === 'high' ? 0.5 : 0.85,
             ok: r === 'high' ? (h) => likes(h, led, trump, honorLed) : (h) => !has(h, led, 'AK'),
           })
         } else if (sameSide(t[0].seat, declarer)) {
           const even = r === 'high'
-          clues.push({ seat, ok: (h) => (h.filter((c) => c[0] === led).length % 2 === 0) === even })
+          clues.push({ seat, unless: 0.75, ok: (h) => (h.filter((c) => c[0] === led).length % 2 === 0) === even })
         }
       } else if (suit !== trump && isSpot(p.card) && !discardedBefore(tricks, ti, seat, trump)) {
-        if (spotValue(p.card) % 2 === 1) clues.push({ seat, ok: (h) => has(h, suit, 'AKQ') })
+        if (spotValue(p.card) % 2 === 1) clues.push({ seat, unless: 0.85, ok: (h) => has(h, suit, 'AKQ') })
         else {
-          clues.push({ seat, ok: (h) => !has(h, suit, 'AK') })
+          clues.push({ seat, unless: 0.75, ok: (h) => !has(h, suit, 'AK') })
           const pair = lavinthal(led, suit, trump)
           if (pair) {
             const want = spotValue(p.card) >= 6 ? pair[0] : pair[1]
-            clues.push({ seat, ok: (h) => has(h, want, 'AKQ') })
+            clues.push({ seat, unless: 0.9, ok: (h) => has(h, want, 'AKQ') })
           }
         }
       }

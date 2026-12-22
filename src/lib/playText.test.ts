@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyBoard, type Board } from './board'
 import fixtures from './__fixtures__/playText.json'
 import withSolution from './__fixtures__/playText1912.json'
+import longer from './__fixtures__/playTextFull.json'
 import type { Seat } from './board'
 import { seatsOfPlay } from './play'
 import { autoPosition, readPlay } from './playText'
@@ -44,11 +45,12 @@ describe('readPlay on the questions written out by hand', () => {
 })
 
 /**
- * The 19/12 homework, with the solution's hands: every card and the seat that must decide. Two cards the
+ * Three longer stories (a ruff in dummy, a second round of trumps, a trick the question finishes), and
+ * the 19/12 homework, with the solution's hands: every card and the seat that must decide. Two cards the
  * text leaves open are the reader's choice: which of dummy's equal ♠KQ wins (SET2_3), dummy's discard (SET3_1).
  */
 describe('autoPosition with the solution hands', () => {
-  it.each(withSolution.map((f) => [f.key, f] as const))('%s', (_, f) => {
+  it.each([...longer, ...withSolution].map((f) => [f.key, f] as const))('%s', (_, f) => {
     const q = { ...emptyBoard(), text: f.text, contract: f.contract, declarer: f.declarer, lead: f.lead, hands: f.hands } as Board
     const pos = autoPosition(q, f.solHands as Board['hands'] | null)
     const cards = pos?.real ?? pos?.masked ?? readPlay(q)

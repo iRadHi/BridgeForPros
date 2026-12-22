@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { auctionLimits, fitsLimits } from './auction'
 import { chooseCard, playerOf, sampleDeals, secondHandLow, seenBy, tooClose, topOfSequence } from './bot'
 import { replay, type Deal } from './play'
+import { readPlays } from './plays'
 
 // N: ♠AKQJ ♥AKQ ♦AKQ ♣AKQ – E/W/S filled so every seat has 13.
 const deal: Deal = {
@@ -84,6 +85,47 @@ describe('sampleDeals', () => {
       const hand = [...'SHDC'].map((s) => x.S.filter((c) => c[0] === s).map((c) => c[1]).join(''))
       expect(fitsLimits(hand, limits.S!)).toBe(true)
     }
+  })
+})
+
+describe('what the cards played say', () => {
+  // 3NT by South. West leads the ♠3, dummy (North) plays the ♠5 and East wins with the ♠Q…
+  const d: Deal = {
+    hands: {
+      N: ['T65', 'AK2', 'AK32', '432'],
+      E: ['Q72', 'J987', 'QJT', 'KQ5'],
+      S: ['A84', 'QT3', '9876', 'AJT'],
+      W: ['KJ93', '654', '54', '9876'],
+    },
+    random: [],
+    fromSolution: [],
+  }
+  const st = replay(d, '3N', 'S', ['S3', 'S5', 'SQ', 'S4'])
+  const clues = readPlays(st, 'S', '3N', 'S')
+
+  it('a defender who won with the queen has not the knave', () => {
+    const east = clues.filter((c) => c.seat === 'E')
+    expect(east.every((c) => c.ok(['SQ', 'S7', 'S2']))).toBe(true)
+    expect(east.every((c) => c.ok(['SQ', 'SJ', 'S2']))).toBe(false)
+  })
+
+  it('says nothing about the reader or dummy', () => {
+    expect(readPlays(st, 'S', '3N', 'E').some((c) => c.seat === 'E' || c.seat === 'N')).toBe(false)
+  })
+
+  it('likely deals are drawn more often, unlikely ones still come up', () => {
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const jackEast = (with_: typeof clues) => {
+      let n = 0
+      for (let i = 0; i < 20; i++) n += sampleDeals(st, 'S', 'S', {}, 40, rnd, 4000, with_).filter((x) => x.E.includes('SJ')).length
+      return n / 800
+    }
+    const before = jackEast([])
+    const after = jackEast(clues)
+    expect(before).toBeGreaterThan(0.35)
+    expect(after).toBeLessThan(before / 2)
+    expect(after).toBeGreaterThan(0)
   })
 })
 

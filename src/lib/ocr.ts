@@ -91,6 +91,41 @@ async function prepare(image: Blob): Promise<Page> {
   return { canvas, ink, w, h }
 }
 
+/**
+ * A page in two columns – the story on the left, the diagram on the right – read as one mixes their
+ * lines. The x where the diagram's column starts (in the image's own pixels), or null: a strip with no
+ * ink from top to bottom, with only running text left of it.
+ */
+function columnCut(p: Page, lines: Line[]): number | null {
+  const min = p.w * 0.015
+  let start = -1
+  for (let x = Math.floor(p.w * 0.15); x < p.w * 0.6; x++) {
+    let n = 0
+    for (let y = 0; y < p.h && n < 3; y++) n += p.ink[y * p.w + x]
+    if (n < 3) {
+      if (start < 0) start = x
+      continue
+    }
+    if (start >= 0 && x - start >= min) {
+      const words = lines.flatMap((l) => l.words.filter((w) => w.x1 <= x))
+      const real = words.filter((w) => /^[A-Za-z’'.,?;-]{2,}$/.test(w.t))
+      const rows = new Set(real.map((w) => Math.round(w.y0 / (16 * SCALE))))
+      if (real.length >= 12 && real.length >= words.length * 0.6 && rows.size >= 4) return Math.round((start + (x - start) / 4) / SCALE)
+    }
+    start = -1
+  }
+  return null
+}
+
+async function crop(image: Blob, x0: number, x1: number): Promise<Blob> {
+  const bmp = await createImageBitmap(image)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.min(x1, bmp.width) - x0
+  canvas.height = bmp.height
+  canvas.getContext('2d')!.drawImage(bmp, -x0, 0)
+  return new Promise((ok) => canvas.toBlob((b) => ok(b!)))
+}
+
 // ---------- pixels ----------
 
 /** A crop for Tesseract, kept inside the page (a crop past the edge crashes it). */
@@ -148,11 +183,21 @@ function shape(p: Page, box: Box): Float32Array | null {
         y1 = Math.max(y1, y + 1)
       }
   if (x1 - x0 < 4 || y1 - y0 < 4) return null
+  // A pixel spread over the grid cells it covers: symbols of different sizes stay comparable (whole pixels
+  // put in one cell each make stripes, and those hid the difference between ♠ and ♣).
+  const cover = (n: number) =>
+    Array.from({ length: n }, (_, k) => {
+      const out: [number, number][] = []
+      for (let i = Math.floor((k * N) / n); i < N && i < ((k + 1) * N) / n; i++)
+        out.push([i, Math.min(i + 1, ((k + 1) * N) / n) - Math.max(i, (k * N) / n)])
+      return out
+    })
+  const rows = cover(y1 - y0)
+  const cols = cover(x1 - x0)
   const v = new Float32Array(N * N)
   for (let y = y0; y < y1; y++)
     for (let x = x0; x < x1; x++)
-      if (p.ink[y * p.w + x])
-        v[Math.min(N - 1, Math.floor(((y - y0) * N) / (y1 - y0))) * N + Math.min(N - 1, Math.floor(((x - x0) * N) / (x1 - x0)))]++
+      if (p.ink[y * p.w + x]) for (const [i, a] of rows[y - y0]) for (const [j, b] of cols[x - x0]) v[i * N + j] += a * b
   return v
 }
 
@@ -625,6 +670,8 @@ async function readAuction(
   dealer: Seat | null,
   w: Workers,
   compass: Box | null,
+  /** The hands and the compass: words in them are not the table's, nor the question's. */
+  diagram: Box[],
 ): Promise<Auction | null> {
   // The compass box's own letters (N W E S) are not a header.
   const inCompass = (b: Box) =>
@@ -654,7 +701,8 @@ async function readAuction(
     // Rows: runs of ink below the header, until a big gap or the question text.
     // Auction words ("Pass", "All pass", "NT") don't make a line prose: "6♠ Pass Pass Pass" is a row.
     const prosey = (x: Line) => {
-      const words = x.words.filter((wd) => !/^(pass|all|double|dbl|redouble|nt)$/i.test(wd.t))
+      const inDiagram = (wd: Word) => diagram.some((b) => wd.x0 < b.x1 && wd.x1 > b.x0 && wd.y0 < b.y1 && wd.y1 > b.y0)
+      const words = x.words.filter((wd) => !inDiagram(wd) && !/^(pass|all|double|dbl|redouble|nt)$/i.test(wd.t))
       return words.length >= 5 && wordy({ ...x, words })
     }
     const proseTop = Math.min(p.h, ...lines.filter((x) => x.y0 > l.y1 && prosey(x)).map((x) => x.y0))
@@ -770,6 +818,12 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
   const bl = blobs(p, cell, Math.max(2, lh * 0.08)).filter(reachesMiddle)
   // Ink cut at the cell's left edge spills over from the column before ("pass" written long).
   if (bl.length > 1 && bl[0][0] <= Math.max(0, Math.ceil(cell.x0))) bl.shift()
+  // So does the footnote mark of the call before ("1NT¹ | 2♣"): smaller than any call's level.
+  const tall = ([a, b]: [number, number]) => {
+    const i = inkIn(p, a, b, { ...cell, y0: Math.floor(cell.y0), y1: Math.ceil(cell.y1) })
+    return i ? i.y1 - i.y0 : 0
+  }
+  if (bl.length > 2 && tall(bl[0]) < Math.max(...bl.slice(1).map(tall)) * 0.62) bl.shift()
   if (!bl.length) return null
   // Trim the cell to its ink.
   const x0 = bl[0][0]
@@ -786,7 +840,7 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
   if (y1 - y0 < lh * 0.3) return '-' // a dash
   const r = await w.page.recognize(p.canvas, { rectangle: rect(p, x0 - 6, y0 - 6, x1 - x0 + 12, y1 - y0 + 12) })
   const t = r.data.text.replace(/[()¹²³*:]/g, ' ').trim()
-  if (/all|throughout/i.test(t)) return 'END'
+  if (/all|throughout|^[il1|]{1,2}\s*pass/i.test(t)) return 'END' // "ll pass": the A is cut off
   if (/^pass/i.test(t)) return 'P'
   if (/^[—–_\-=~]+$/.test(t.replace(/\s/g, ''))) return '-'
   if (/^r(e)?dbl|^redoub/i.test(t)) return 'XX'
@@ -800,8 +854,12 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
     dt = (await w.digits.recognize(p.canvas, { rectangle: rect(p, bl[0][0] - 4, y0 - 6, width + 8, h + 12) })).data.text
     if (/[1-7]/.test(dt)) break
   }
+  // Nothing read: the level alone, without the height a footnote mark adds ("2♦²").
+  const lone = inkIn(p, bl[0][0], bl[0][1], { x0, x1, y0, y1 })
+  if (!/[1-7]/.test(dt) && lone && bw <= h * 0.9)
+    dt = (await w.digits.recognize(p.canvas, { rectangle: rect(p, lone.x0 - 12, lone.y0 - 12, bw + 24, lone.y1 - lone.y0 + 24) })).data.text
   // Letters the page pass reads for a digit: "I" for 1, "S" for 5 ("Sé" = 5♣).
-  const level = /[1-7]/.exec(dt)?.[0] ?? (/^[1-7]/.test(t) ? t[0] : /^[Il|]/.test(t) ? '1' : /^S/i.test(t) ? '5' : null)
+  const level = /[1-7]/.exec(dt)?.[0] ?? (/^[1-7]/.test(t) ? t[0] : /^[Il|]/.test(t) ? '1' : /^S/i.test(t) ? '5' : bw < h * 0.32 && bl.length > 1 ? '1' : null) // (only a 1 is that narrow)
   if (!level) return '?'
   if (/^\S*\s*N\s*T/i.test(t)) return level + 'N'
   // After a level, a mark is all but surely a symbol: the best matching suit is enough.
@@ -842,11 +900,17 @@ function cellSuit(p: Page, bl: [number, number][], y0: number, y1: number, templ
     if (b - a >= h * 1.1) for (let k = 0.4; k <= 0.85; k += 0.05) starts.push(Math.round(a + h * k))
     spans.push([a, b, starts])
   }
+  // The row may be cut just under the thin tip of a symbol – and a ♠ without its tip looks like a ♣.
+  const topOf = (a: number, b: number) => {
+    let y = y0
+    while (y > 0 && y > y0 - h * 0.3 && p.ink.subarray((y - 1) * p.w + a, (y - 1) * p.w + b).includes(1)) y--
+    return y
+  }
   let best: { suit: number; score: number } | null = null
   for (const [, b, starts] of spans)
     for (const x0 of starts)
       for (const x1 of ends(x0, b)) {
-        const s = x1 - x0 >= 3 ? classifySuit(p, { x0, x1, y0, y1 }, templates) : null
+        const s = x1 - x0 >= 3 ? classifySuit(p, { x0, x1, y0: topOf(x0, x1), y1 }, templates) : null
         if (s && (!best || s.score > best.score)) best = s
       }
   return best
@@ -1040,9 +1104,8 @@ export async function createOcr(): Promise<Ocr> {
     tessedit_char_whitelist: 'AKQJ1098765432-',
   })
 
-  async function readImage(blob: Blob) {
-    const p = await prepare(blob)
-    const { data } = await page.recognize(p.canvas, {}, { blocks: true })
+  async function readLines(canvas: HTMLCanvasElement) {
+    const { data } = await page.recognize(canvas, {}, { blocks: true })
     const lines: Line[] = []
     for (const b of data.blocks ?? [])
       for (const para of b.paragraphs)
@@ -1052,7 +1115,40 @@ export async function createOcr(): Promise<Ocr> {
             ...l.bbox,
             words: l.words.map((w) => ({ t: w.text, ...w.bbox })),
           })
-    lines.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)
+    return lines.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)
+  }
+
+  /**
+   * The page's words found one by one, hands and compass wiped out: the header of a small auction table
+   * set close to its rows is lost when the page is read as running text.
+   */
+  async function readLoose(p: Page, wipe: Box[]) {
+    const canvas = document.createElement('canvas')
+    canvas.width = p.w
+    canvas.height = p.h
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(p.canvas, 0, 0)
+    ctx.fillStyle = '#fff'
+    for (const b of wipe) ctx.fillRect(b.x0 - 4, b.y0 - 4, b.x1 - b.x0 + 8, b.y1 - b.y0 + 8)
+    await page.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT })
+    const words = (await readLines(canvas)).flatMap((l) => l.words)
+    await page.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK })
+    const rows: Word[][] = []
+    for (const w of words.sort((a, b) => a.y0 + a.y1 - b.y0 - b.y1)) {
+      const row = rows.find((r) => Math.abs(r[0].y0 + r[0].y1 - w.y0 - w.y1) < r[0].y1 - r[0].y0)
+      if (row) row.push(w)
+      else rows.push([w])
+    }
+    return rows.map((r): Line => {
+      const ws = r.sort((a, b) => a.x0 - b.x0)
+      const box = { x0: ws[0].x0, x1: Math.max(...ws.map((w) => w.x1)), y0: Math.min(...ws.map((w) => w.y0)), y1: Math.max(...ws.map((w) => w.y1)) }
+      return { t: ws.map((w) => w.t).join(' '), ...box, words: ws }
+    })
+  }
+
+  async function readImage(blob: Blob) {
+    const p = await prepare(blob)
+    const lines = await readLines(p.canvas)
     const hands = await findHands(p, segments(lines), ranks)
     if (hands.length) hands.push(...(await findMoreHands(p, hands, ranks)))
     const templates: Templates = [[], [], [], []]
@@ -1061,7 +1157,7 @@ export async function createOcr(): Promise<Ocr> {
         const s = shape(p, g)
         if (s) templates[i].push(s)
       })
-    return { p, lines, hands, templates }
+    return { p, lines, hands, templates, cut: columnCut(p, lines) }
   }
 
   async function read(images: Blob[]): Promise<Board> {
@@ -1071,8 +1167,19 @@ export async function createOcr(): Promise<Ocr> {
     // Lines anywhere on the page that mention the lead – it's often printed beside the diagram ("♠Q led").
     const leadLines: string[] = []
     let textContract: ReturnType<typeof readContractText> = null
-    for (const img of images) {
-      const { p, lines, hands, templates } = await readImage(img)
+    // The diagram's column first, then the story's; its own lines under the diagram are only footnotes.
+    let symbols: Templates | null = null
+    const queue = images.map((img) => ({ img, part: 'all' as 'all' | 'diagram' | 'story' }))
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { img, part } = next
+      const { p, lines, hands, templates: own, cut } = await readImage(img)
+      if (cut && part === 'all') {
+        queue.unshift({ img: await crop(img, cut, Infinity), part: 'diagram' }, { img: await crop(img, 0, cut), part: 'story' })
+        continue
+      }
+      // Text apart from its diagram: the suit symbols are judged by the diagram's.
+      if (hands.length) symbols = own
+      const templates = symbols ?? own
       const allText = lines.map((l) => l.t).join('\n')
       board.dealer ??= (/dealer:?\s*(north|south|east|west)/i.exec(allText)?.[1][0].toUpperCase() as Seat) ?? null
       board.vul ??= readVul(allText)
@@ -1084,7 +1191,9 @@ export async function createOcr(): Promise<Ocr> {
 
       const used = [...hands.map((h) => h.box)]
       if (!board.auction.length) {
-        const auction = await readAuction(p, lines, templates, board.dealer, { page, digits }, compass)
+        const wipe = [...hands.map((h) => h.box), ...(compass ? [compass] : [])]
+        const read = (from: Line[]) => readAuction(p, from, templates, board.dealer, { page, digits }, compass, wipe)
+        const auction = (await read(lines)) ?? (hands.length ? await read(await readLoose(p, wipe)) : null)
         if (auction) {
           board.auction = auction.calls
           board.dealer ??= auction.dealerGuess
@@ -1094,13 +1203,13 @@ export async function createOcr(): Promise<Ocr> {
 
       // Question text: lines below the diagram that aren't diagram info.
       const bottom = Math.max(0, ...used.map((b) => b.y1))
-      const prose = lines.filter((l) => l.y0 > bottom && !META.test(l.t) && l.words.length && wordy(l))
+      const prose = lines.filter((l) => l.y0 > bottom && !META.test(l.t) && l.words.length && (part === 'story' || wordy(l)))
       let text = ''
       for (const l of prose) {
         const s = fixSymbols(p, l.words, templates)
         text = text.endsWith('-') ? text.slice(0, -1) + s : text ? text + ' ' + s : s
       }
-      if (text) texts.push(text)
+      if (text && part !== 'diagram') texts.push(text)
       for (const l of lines) {
         if (prose.includes(l) || !/\blead|\bled\b|\bstarts?\b|\btry\b|\btries\b/i.test(l.t)) continue
         // With the line under it in the same column: the card may wrap ("you lead the / ♣Q").
@@ -1119,6 +1228,9 @@ export async function createOcr(): Promise<Ocr> {
       textContract ??= readContractText(allText) ?? readContractText(text)
     }
     board.text = texts.join('\n\n')
+    // The contract the text names ends the auction: what was read after it is stray ink ("All pass" cut in two).
+    const end = textContract ? board.auction.lastIndexOf(textContract.contract.slice(0, 2)) : -1
+    if (end >= 0 && board.auction.slice(end + 1).some((c) => !/^(P|X|XX)$/.test(c))) board.auction = [...board.auction.slice(0, end + 1), 'P', 'P', 'P']
     const fromAuction =
       board.dealer && board.auction.length && !board.auction.includes('?')
         ? contractFromAuction(board.dealer, board.auction)
@@ -1130,7 +1242,13 @@ export async function createOcr(): Promise<Ocr> {
       board.declarer = c.declarer
     }
     if (board.contract && !board.declarer) board.declarer = 'S'
-    board.lead = readLead(leadLines.join('\n')) || readLead(board.text)
+    // The card has to be the leader's, when that hand is shown (and in no other hand).
+    const leader = board.declarer && nextSeat(board.declarer)
+    const canLead = (c: string) => {
+      const at = SEATS.find((s) => board.hands[s]?.['SHDC'.indexOf(c[0])]?.includes(c[1]))
+      return !leader || (at ? at === leader : !board.hands[leader])
+    }
+    board.lead = [readLead(leadLines.join('\n')), readLead(board.text)].find((c) => c && canLead(c)) ?? ''
     return board
   }
 

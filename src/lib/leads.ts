@@ -10,7 +10,7 @@
  * - without one: the second best.
  *
  * The bot leads this way when it costs (almost) nothing, and reads the defenders' leads the same way:
- * deals where the lead fits the holding are sampled first (so the rule of 11 and "a K lead shows the Q"
+ * deals where the lead fits the holding are sampled more often (so the rule of 11 and "a K lead shows the Q"
  * come by themselves).
  */
 import { SEATS, type Seat } from './board'
@@ -64,6 +64,7 @@ export function readLeads(st: PlayState, declarer: Seat, contract: string, reade
       const before = new Set(tricks.slice(0, l.trick).flatMap((t) => t.filter((p) => p.seat === l.seat).map((p) => p.card)))
       return {
         seat: l.seat,
+        unless: 0.55,
         ok: (dealt: string[]) => conventionalLead(dealt.filter((c) => c[0] === suit && !before.has(c)), nt) === l.card,
       }
     })

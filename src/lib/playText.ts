@@ -61,6 +61,10 @@ export function normalize(text: string): string {
   )
   // "the ace and another club" → "the ace of clubs and another club".
   t = t.replace(new RegExp(String.raw`\b(${RANKS_RE}) and another (${SUITS_RE})\b`, 'gi'), '$1 of $2s and another $2')
+  // "West startles you by discarding…": you did nothing.
+  t = t.replace(/\b(\w+s) you by\b/gi, '$1 by')
+  // "a second round of trumps won by South's ace" → "a trump to South's ace".
+  t = t.replace(/\ba (?:second|third|further|final) round of (trump|spade|heart|diamond|club)s (?:is |was )?won by\b/gi, 'a $1 is led to')
   // "West discards a spade when you return the three of hearts": the lead comes first.
   t = t.replace(
     /(\b(?:your partner|partner|north|south|east|west)\s+(?:discards|throws)\s[^.,;]*?)\s+when\s+((?:you|declarer|the declarer|he|north|south|east|west)\s+(?:leads?|returns?|cash|cashes|plays?)\b[^.,;]*)/gi,
@@ -120,7 +124,7 @@ function mentionsOf(c: string, ctx: { hero: Seat | null; declarer: Seat; last: S
   const bare = new RegExp(String.raw`(?:${OWNER_RE}\s+|\bthe\s+|\bwith\s+(?:the\s+)?)(${RANKS_RE})\b(?! of)`, 'gi')
   for (const m of c.matchAll(bare)) if (!taken(m.index!)) out.push({ rank: RANKWORD[m[3].toLowerCase()], owner: owner(m[1], m[2]), at: m.index! })
   // "a small club", "another spade", "a trump", "a second spade".
-  const small = new RegExp(String.raw`\b(?:a|another|a second|a further|a small|a low|small|low)\s+(?:small\s+|low\s+)?(${SUITS_RE}|trump)\b(?!\s+(?:suit|contract|slam|game|leads?|ruffs?|switch|stopper|losers?|finesse|tricks?|trick))`, 'gi') // prettier-ignore
+  const small = new RegExp(String.raw`\b(?:a|another|a second|a further|a small|a low|small|low|dummy's (?:second|third|fourth|last))\s+(?:small\s+|low\s+)?(${SUITS_RE}|trump)\b(?!\s+(?:suit|contract|slam|game|leads?|ruffs?|switch|stopper|losers?|finesse|tricks?)\b)`, 'gi') // prettier-ignore
   for (const m of c.matchAll(small))
     out.push({ rank: 'x', suit: m[1].toLowerCase() === 'trump' ? (ctx.trump ?? undefined) : SUITWORD[m[1].toLowerCase()], at: m.index! })
   return out.sort((a, z) => a.at - z.at)
@@ -131,6 +135,7 @@ export function heroOf(b: Board, declarer: Seat, text: string): Seat {
   const lho = nextSeat(declarer)
   const shownDef = [lho, partner(lho)].filter((s) => b.hands[s])
   if (shownDef.length === 1) return shownDef[0]
+  if (!shownDef.length && b.hands[declarer]) return declarer
   if (/\byour (opening )?lead\b|\byou (make a .*?|try the|)\s*(opening )?lead|\byou lead\b/i.test(text)) return lho
   if (/\byour partner('s)? lead/i.test(text)) return partner(lho)
   return declarer
@@ -198,9 +203,10 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
    * or the one just finished; older = an earlier trick of this sentence ("the ace and king of clubs,
    * your partner playing the two and five").
    */
-  const backfill = (seat: Seat, card: string, older: boolean): boolean => {
+  const backfill = (seat: Seat, card: string, older: boolean, discard = false): boolean => {
     const recent = trick.length ? trickStart : trickStart - 4
-    const f = fillers.find((x) => x.seat === seat && (older ? x.trickStart < trickStart : x.trickStart === recent))
+    // A discard named belongs to the last trick it can.
+    const f = (discard ? [...fillers].reverse() : fillers).find((x) => x.seat === seat && (older ? x.trickStart < trickStart : x.trickStart === recent) && !(discard && played[x.trickStart][0] === card[0]))
     if (!f) return false
     const was = played[f.index]
     const h = held[seat]
@@ -312,7 +318,9 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
   const sentences = story.split(/(?<=[.;!])\s+/)
   let sentenceAt = 0
   for (const [at, clause] of clauses.entries()) {
-    if (!/\w/.test(clause)) continue
+    if (!/\w/.test(clause) || /^\W*(?:and|but|then|so)\W*$/i.test(clause)) continue
+    // What you make of the hand isn't play.
+    if (/\bas (?:though|if)\b/i.test(clause)) continue
     // A new sentence: small cards put in before it stay put (not a discard nobody named yet).
     const sIdx = sentences.findIndex((x) => x.includes(clause))
     if (sIdx > sentenceAt) {
@@ -322,7 +330,28 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
     // A clause with no verb goes on with the last one ("…the ace of clubs, then the two").
     const own = verbOf(clause)
     const verb: Verb | null = own ?? prevVerb
-    if (verb === 'stop') return { cards: played, unread: clause }
+    if (verb === 'stop') {
+      // "you continue with two further rounds of diamonds", "draw three more rounds of trumps": the side on
+      // lead plays its winners – from the hand on lead, else a small one to the other hand's.
+      const r = /\b(two|three|four)\s+(?:further |more )?rounds of (trump|spade|heart|diamond|club)s?\b/i.exec(clause)
+      const suit = r && (r[2].toLowerCase() === 'trump' ? trump : SUITWORD[r[2].toLowerCase()])
+      if (!suit || !SEATS.every((s) => held[s])) return { cards: played, unread: clause }
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      const leader = turn
+      for (let k = Number(RANKWORD[r[1].toLowerCase()]); k > 0; k--) {
+        const best = (seats: Seat[]) =>
+          seats.flatMap((s) => [...held[s]!].filter((c) => c[0] === suit)).sort((a, z) => RANK_ORDER(a) - RANK_ORDER(z))[0]
+        const [from, to] = [turn, partner(turn)]
+        const theirs = best([nextSeat(from), nextSeat(to)])
+        const wins = (c: string | undefined) => !!c && (!theirs || RANK_ORDER(c) < RANK_ORDER(theirs))
+        const ok = wins(best([from])) ? put(best([from])) : wins(best([to])) && put(suit + 'x') && reach(to, false) && put(best([to]))
+        if (!ok) return { cards: played, unread: clause }
+        while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      }
+      if (!sameSide(turn, leader)) return { cards: played, unread: clause }
+      prevVerb = 'lead'
+      continue
+    }
     if (own) cashing = own === 'lead' && /\bcash|\bplays? off/i.test(clause)
     if (own === 'lead') leads = 0
     const seatsAt = [...clause.matchAll(new RegExp(String.raw`\b${SEAT_RE}\b(?!'s)`, 'gi'))].map((m) => ({
@@ -373,7 +402,17 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
       }
       continue
     }
-    if (verb === 'discard' && !ms.length) return { cards: played, unread: clause }
+    if (verb === 'discard' && !ms.length && !own) continue
+    if (verb === 'discard' && !ms.length) {
+      // "West shows out(, discarding a spade)": which card, if it's told, comes in the next words.
+      const out = own && /\bshow(?:s|ed|ing)? out\b/i.test(clause) && subject
+      const lastTrick = played.slice(trickStart - 4, trickStart)
+      if (out && !trick.length && lastTrick.some((c, i) => c[0] !== lastTrick[0][0] && seatOfIndex(trickStart - 4 + i) === out)) continue
+      if (!out || !trick.length || !held[out] || [...held[out]!].some((c) => c[0] === ledSuit())) return { cards: played, unread: clause }
+      if (trick.some((p) => p.seat === out)) continue
+      if (!reach(out, false) || !filler()) return { cards: played, unread: clause }
+      continue
+    }
     // "You test the hearts": a small one from the hand to move.
     const tested = own ? /\btests? (?:the )?(spade|heart|diamond|club)s\b/i.exec(clause) : null
     if (tested && !(ms[0]?.at < tested.index)) {
@@ -382,9 +421,21 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
       if (!ms.length) continue
     }
     if (verb === 'ruff' && !ms.length) {
+      if (!own) continue
+      // "dummy ruffing the third round": the card put in for it when that trick was filled was the ruff.
+      const g = trick.length ? undefined : fillers.find((f) => f.guess && f.seat === subject && f.trickStart === trickStart - 4)
+      const small = g && trump && held[g.seat] && lowest(g.seat, trump)
+      if (g && small) {
+        held[g.seat]!.add(played[g.index])
+        held[g.seat]!.delete(small)
+        played[g.index] = small
+        fillers = fillers.filter((f) => f !== g)
+        turn = trickWinner(played.slice(trickStart - 4, trickStart).map((card, i) => ({ seat: seatOfIndex(trickStart - 4 + i), card })), trump)
+        continue
+      }
       // "which declarer ruffs", "South ruffs".
       if (!trump || !trick.length) return { cards: played, unread: clause }
-      const who = subject ?? turn
+      const who = /\bin dummy\b/i.test(clause) ? partner(declarer) : /\bin hand\b/i.test(clause) ? declarer : (subject ?? turn)
       if (!reach(who, false)) return { cards: played, unread: clause }
       if (!put(trump + 'x')) return { cards: played, unread: clause }
       continue
@@ -399,9 +450,28 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
         ms.reverse()
       }
     }
+    // "On the ten of clubs West discards the seven of diamonds", "West throws the nine of diamonds on the
+    // king of clubs": the card it's thrown on is led now, unless it's on the table already.
+    const onto = verb === 'discard' ? ms.findIndex((m) => m.suit && m.rank !== 'x' && /\bon\s*$/i.test(clause.slice(0, m.at))) : -1
+    const ontoCard = onto >= 0 && ms.length > 1 ? ms[onto].suit! + ms[onto].rank : ''
+    if (ontoCard && !played.includes(ontoCard)) {
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      const from = holder(ontoCard)
+      if ((from && from !== turn) || !put(ontoCard)) return { cards: played, unread: clause }
+      ms.splice(onto, 1)
+    }
     // "ruffs a diamond" with no trick on the table: led from the hand to move, ruffed in the other.
     if (verb === 'ruff' && !trick.length && trump && ms.length === 1 && ms[0].rank === 'x' && ms[0].suit !== trump && sameSide(turn, declarer)) {
       if (!put(ms[0].suit + 'x') || !reach(partner(seatOfIndex(played.length - 1)), false) || !put(trump + 'x')) return { cards: played, unread: clause }
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      continue
+    }
+    // "a diamond ruffed in dummy", "dummy's third spade is ruffed": led from the hand to move, ruffed in the other.
+    const ruffed = /\bruffed\b(?: in (?:dummy|hand|the closed hand))?\W*$/i.test(clause) && ms.length === 1 && ms[0].rank === 'x'
+    if (ruffed && trump && ms[0].suit && ms[0].suit !== trump) {
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      const from = turn
+      if (!sameSide(from, declarer) || !put(ms[0].suit + 'x') || !reach(partner(from), false) || !put(trump + 'x')) return { cards: played, unread: clause }
       while (trick.length) if (!filler()) return { cards: played, unread: clause }
       continue
     }
@@ -416,7 +486,7 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
     }
 
     // Play with no card named ("you run your winners"): nothing was put down for it.
-    if (own && !ms.length && own !== 'holds' && /\b(trumps?|spades?|hearts?|diamonds?|clubs?|suit|rounds?|winners?|tricks?)\b/i.test(clause)) doubt ??= clause
+    if (own && !ms.length && own !== 'holds' && !/^\W*(?:he|you)\s+(?:switch|lead|return)/i.test(clauses[at + 1] ?? '') && /\b(trumps?|spades?|hearts?|diamonds?|clubs?|suit|rounds?|winners?|tricks?)\b/i.test(clause)) doubt ??= clause
     /** "…playing the four and the knave": the next clause is just another card. */
     const more = new RegExp(String.raw`^\s*(?:the )?(?:${RANKS_RE})\b[^\w]*$`, 'i').test(clauses[at + 1] ?? '')
     for (const [i, m] of ms.entries()) {
@@ -424,10 +494,18 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
       let suit = m.suit ?? (verb === 'ruff' && i > 0 ? (trump ?? undefined) : (ledSuit() ?? lastSuit))
       if (!suit) return { cards: played, unread: clause }
       let rank = m.rank ?? 'x'
+      // "a second trump to South's ace" with South on lead: the ace is what's led.
+      if (verb === 'lead' && own && i === 0 && rank === 'x' && ms.length === 2 && !trick.length && ms[1].owner === turn) {
+        ms[1].suit ??= suit
+        lastSuit = suit
+        continue
+      }
       if (verb === 'ruff' && trump && trick.length && m.suit === undefined) suit = trump
       const card = suit + rank
       // Whose card: a known hand that holds it, else the words.
       const known = rank !== 'x' ? holder(card) : undefined
+      // "your ace fells the king": whose king, only the hands can tell.
+      if (/\bfells?\b/i.test(clause) && i > 0 && !known) return { cards: played, unread: clause }
       // The opening lead, already played from the board.
       const isLead = (!played.length && card === b.lead) || new RegExp(String.raw`^[^,.]{0,40}?\s+lead\b`, 'i').test(clause.slice(m.at).replace(/^(the\s+)?\w+ of \w+/, ''))
       if (!leadSkipped && played.length === 1 && (card === played[0] || isLead)) {
@@ -443,12 +521,12 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
         fillers = fillers.filter((x) => played[x.index] !== card)
         continue
       }
-      let seat = known ?? m.owner ?? (isLead && !trick.length ? turn : undefined) ?? (verb === 'discard' && i > 0 ? passive : undefined) ?? before(m.at) ?? passive ?? (i === 0 ? subject : undefined) ?? turn
+      let seat = known ?? m.owner ?? (isLead && !trick.length ? turn : undefined) ?? (verb === 'discard' && (i > 0 || ontoCard) ? passive : undefined) ?? before(m.at) ?? passive ?? (i === 0 ? subject : undefined) ?? turn
       if (verb !== 'lead' || !own || m.at > 0) {
         const done = trick.some((p) => p.seat === seat)
         const follows = verb === 'play' || verb === 'follow' || verb === 'discard'
-        if (follows && (leads > 1 || ms.length > 1 || more) && backfill(seat, card, true)) continue
-        if ((done || !trick.length) && (rank !== 'x' || verb === 'discard') && backfill(seat, card, false)) continue
+        if (follows && (leads > 1 || ms.length > 1 || more) && backfill(seat, card, true, verb === 'discard')) continue
+        if ((done || !trick.length) && (rank !== 'x' || verb === 'discard') && backfill(seat, card, false, verb === 'discard')) continue
       }
       // The first card of a lead clause leads; later ones ("to dummy's ace") follow in the trick.
       const cashed = cashing && !own && i === 0 && sameSide(seat, declarer) === sameSide(lastLeader ?? seat, declarer)
@@ -457,6 +535,11 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
         // The next winner is in the other hand: a small card to it.
         while (trick.length) if (!filler()) return { cards: played, unread: clause }
         if (turn !== seat && (!put(suit + 'x') || !reach(seat, false))) return { cards: played, unread: clause }
+        leading = false
+      }
+      // "South enters his hand with the queen of clubs": a small one to it from the other hand.
+      if (leading && !trick.length && known && seat === partner(turn) && sameSide(seat, declarer) && /\benters\b/i.test(clause)) {
+        if (!put(suit + 'x')) return { cards: played, unread: clause }
         leading = false
       }
       if (leading && !trick.length && seat !== turn && sameSide(seat, turn) && sameSide(seat, declarer)) seat = turn
@@ -484,6 +567,8 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
     // "which holds" / "is allowed to hold" / "your ace wins": the others played small.
     if ((verb === 'holds' || (own === 'win' && ms.length)) && trick.length) while (trick.length) if (!filler()) return { cards: played, unread: clause }
   }
+  // The defender asked has played to this trick already: the question is what comes after it.
+  if (hero !== declarer && trick.some((p) => p.seat === hero) && played.length > 1) while (trick.length) if (!filler()) break
   // The question is the defender's to answer: declarer and dummy, if still to play before them, play small.
   if (hero !== declarer && played.length > 1)
     while (trick.length && sameSide(turn, declarer) && !trick.some((p) => p.seat === hero)) {
