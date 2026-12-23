@@ -125,11 +125,12 @@ export function sampleDeals(
 /**
  * The best cards, given what each legal card took on every sampled deal (tricks for the side to
  * move, from the current trick on): first most deals that reach the side's goal, then most tricks.
- * Equal cards lowest first.
+ * With a trickWeight, a trick counts as that part of a deal at the goal. Equal cards lowest first.
  */
-export function bestCards(results: Record<string, number>[], legal: string[], need: number): string[] {
+export function bestCards(results: Record<string, number>[], legal: string[], need: number, trickWeight = 0): string[] {
   const scored = legal.map((c) => ({ c, ...scoreCard(results, c, need) }))
-  const best = scored.reduce((a, b) => (b.goal > a.goal || (b.goal === a.goal && b.tricks > a.tricks) ? b : a))
+  const worth = (x: { goal: number; tricks: number }) => x.goal + trickWeight * x.tricks
+  const best = scored.reduce((a, b) => ((worth(b) - worth(a) || b.goal - a.goal || b.tricks - a.tricks) > 0 ? b : a))
   const ties = scored.filter((x) => x.goal === best.goal && x.tricks === best.tricks).map((x) => x.c)
   return ties.sort((a, z) => RANK_ORDER(z) - RANK_ORDER(a))
 }
@@ -162,8 +163,8 @@ export function closeEnough(results: Record<string, number>[], card: string, bes
  * The best card and some card that differs from it are too close to tell apart on these deals: within
  * a fifth of the deals at the goal (about what chance alone moves on 40 deals).
  */
-export function tooClose(results: Record<string, number>[], legal: string[], need: number) {
-  const best = chooseCard(results, legal, need)
+export function tooClose(results: Record<string, number>[], legal: string[], need: number, trickWeight = 0) {
+  const best = chooseCard(results, legal, need, trickWeight)
   const top = scoreCard(results, best, need).goal
   const margin = Math.max(2, results.length / 5)
   return legal.some((c) => results.some((r) => r[c] !== r[best]) && top - scoreCard(results, c, need).goal <= margin)
@@ -195,8 +196,15 @@ export function secondHandLow(
 }
 
 /** The card to play: the lowest of the best. */
-export const chooseCard = (results: Record<string, number>[], legal: string[], need: number) =>
-  bestCards(results, legal, need)[0]
+export const chooseCard = (results: Record<string, number>[], legal: string[], need: number, trickWeight = 0) =>
+  bestCards(results, legal, need, trickWeight)[0]
+
+/**
+ * What a trick is worth to a defender, in deals at the goal: a tiny edge at the goal is often chance, a
+ * clear edge in tricks isn't. (Measured on 1600 deals: fewer tricks lost, as many contracts beaten. For
+ * declarer it cost contracts, so declarer counts tricks only between equals.)
+ */
+const DEFENCE_TRICK = 0.1
 
 /**
  * A lead from a sequence: the top of the touching cards above this one (cards already played count
@@ -233,15 +241,17 @@ export async function botCard(st: PlayState, contract: string, declarer: Seat, b
   const declarerNeeds = level + 6 - st.declarerTricks
   const need = sameSide(st.turn, declarer) ? declarerNeeds : remaining - declarerNeeds + 1
 
+  const trickWeight = sameSide(st.turn, declarer) ? 0 : DEFENCE_TRICK
+
   // A close choice is decided by which deals came up: deal more (up to 3 rounds) before choosing.
   const results: Record<string, number>[] = []
   for (let round = 0; round < 3; round++) {
     const deals = sampleDeals(st, player, declarer, limits, samplesFor(st), Math.random, 4000, clues)
     results.push(...(await Promise.all(deals.map((left) => cardTricks(ddRequest(st, left, contract), legal)))))
-    if (deals.length <= 1 || !tooClose(results, legal, need)) break
+    if (deals.length <= 1 || !tooClose(results, legal, need, trickWeight)) break
   }
 
-  const ties = bestCards(results, legal, need)
+  const ties = bestCards(results, legal, need, trickWeight)
   const card = ties[0]
   // Second hand low: a defender second to the trick keeps the honour when a low card is nearly as good
   // (it holds up an ace, and makes declarer guess – the solver always guesses right).

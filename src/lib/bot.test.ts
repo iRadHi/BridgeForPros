@@ -141,6 +141,13 @@ describe('chooseCard', () => {
     expect(chooseCard(results, ['SA', 'SK'], 9)).toBe('SK')
   })
 
+  it('with a trick weight, clearly more tricks beat a tiny edge at the goal', () => {
+    // need 2: SA reaches it once, SK never – but SK takes 11 tricks more over the 13 deals.
+    const results = [{ SA: 2, SK: 1 }, ...Array.from({ length: 12 }, () => ({ SA: 0, SK: 1 }))]
+    expect(chooseCard(results, ['SA', 'SK'], 2)).toBe('SA')
+    expect(chooseCard(results, ['SA', 'SK'], 2, 0.1)).toBe('SK')
+  })
+
   it('the lowest of equal cards', () => {
     expect(chooseCard([{ S9: 3, S4: 3, H2: 1 }], ['S9', 'S4', 'H2'], 3)).toBe('S4')
   })
