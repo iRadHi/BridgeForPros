@@ -7,6 +7,8 @@ describe('readLead', () => {
     expect(readLead('You lead the king of hearts against South’s four spade contract')).toBe('HK')
     expect(readLead('With no very attractive lead, you try the knave of diamonds against South’s doubled contract')).toBe('DJ')
     expect(readLead('West starts with the ace of clubs')).toBe('CA')
+    expect(readLead('West leads the ace and another spade against South’s three heart contract')).toBe('SA')
+    expect(readLead('You lead the singleton knave of diamonds against South’s four heart contract')).toBe('DJ')
     expect(readLead('You start with the ♥9, partner following with the ♥2')).toBe('H9')
   })
 

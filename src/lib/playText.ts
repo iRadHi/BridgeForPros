@@ -39,8 +39,8 @@ export function normalize(text: string): string {
   t = t.replace(/\bthe the\b/gi, 'the')
   // The OCR often reads "you" as "vou" and "plan" as "pian".
   t = t.replace(/\bvou(r?)\b/gi, 'you$1').replace(/\bpian\b/gi, 'plan')
-  // Contracts and bids aren't cards: "South's four heart contract", "three no trumps", "a small slam".
-  t = t.replace(/\b(one|two|three|four|five|six|seven)\s+(no[- ]?trumps?|spades?|hearts?|diamonds?|clubs?)\b/gi, 'a contract')
+  // Contracts and bids aren't cards: "South's four heart contract", "three no trumps", "a small slam" (but "discard two clubs" is).
+  t = t.replace(/(?<!\b(?:discard|discards|discarding|throw|throws|throwing) )\b(one|two|three|four|five|six|seven)\s+(no[- ]?trumps?|spades?|hearts?|diamonds?|clubs?)\b/gi, 'a contract')
   t = t.replace(/\b(small|grand) slam\b/gi, 'slam')
   // "the spade jack" → "the jack of spades".
   t = t.replace(new RegExp(String.raw`\b(${SUITS_RE}) (${RANKS_RE}|deuce)\b(?! of)`, 'gi'), (_, suit: string, r: string) => `${r} of ${suit}s`)
@@ -61,6 +61,26 @@ export function normalize(text: string): string {
   )
   // "the ace and another club" → "the ace of clubs and another club".
   t = t.replace(new RegExp(String.raw`\b(${RANKS_RE}) and another (${SUITS_RE})\b`, 'gi'), '$1 of $2s and another $2')
+  // "king, knave and a third round of clubs" → "king of clubs, jack of clubs and a small club".
+  t = t.replace(new RegExp(String.raw`\b((?:${RANKS_RE})(?:\s*,\s*(?:${RANKS_RE}))*)\s+and a (?:second|third|fourth|fifth) round of (${SUITS_RE})s\b`, 'gi'), (_, ranks: string, suit: string) =>
+    [...ranks.split(/\s*,\s*/).map((r) => `the ${r} of ${suit}s`), `a small ${suit}`].join(', '),
+  )
+  // "the diamond return won by the king", "the six of clubs return is covered by declarer's knave".
+  t = t.replace(new RegExp(String.raw`\bthe ((?:(?:${RANKS_RE}) of )?)(${SUITS_RE})s? return (?:(?:is|was) )?(?:won|taken|covered) by\b`, 'gi'), (_, rank: string, suit: string) =>
+    rank ? `the ${rank}${suit}s is returned to` : `a ${suit} is returned to`,
+  )
+  // "After ruffing South's queen": South played it, you ruffed.
+  t = t.replace(new RegExp(String.raw`\bafter ruffing (south|north|east|west|dummy|declarer)'s (${RANKS_RE})\b`, 'gi'), '$1 plays the $2, you ruff')
+  // "the queen of clubs on which West discards…": two plays.
+  t = t.replace(/([^,\s]) on which\b/gi, '$1, on which')
+  t = t.replace(/\b(second|third) and (third|fourth) rounds? of\b/gi, '$1-$2 round of')
+  // "you continue hearts" → "you continue with a small heart".
+  t = t.replace(new RegExp(String.raw`\b(continues?) (${SUITS_RE})s\b`, 'gi'), '$1 with a small $2')
+  // "you throw the club from dummy": dummy's discard.
+  t = t.replace(new RegExp(String.raw`\byou (?:throw|discard) (?:the|a) (${SUITS_RE}) from (?:dummy|the table)\b`, 'gi'), 'dummy throws a $1')
+  // "When you lead the last diamond from dummy East throws…": two plays.
+  t = t.replace(new RegExp(String.raw`\bthe last (${SUITS_RE}) from dummy\b`, 'gi'), 'a $1 from dummy')
+  t = t.replace(/\b(from dummy) (?=(?:north|south|east|west) (?:throws|discards|plays|follows)\b)/gi, '$1, ')
   // "West startles you by discarding…": you did nothing.
   t = t.replace(/\b(\w+s) you by\b/gi, '$1 by')
   // "a second round of trumps won by South's ace" → "a trump to South's ace".
@@ -80,6 +100,7 @@ function seatWord(w: string, hero: Seat | null, declarer: Seat, last: Seat | nul
   if (s === 'dummy' || s === 'the table' || s === 'table') return partner(declarer)
   if (s === 'declarer' || s === 'the declarer') return declarer
   if (s === 'you' || s === 'your') return hero ?? undefined
+  if (s === 'his partner' && last) return partner(last)
   if (s === 'partner' || s === 'your partner' || s === 'his partner') return hero ? partner(hero) : undefined
   if (s === 'he' || s === 'his') return last ?? undefined
   return undefined
@@ -99,7 +120,7 @@ function verbOf(c: string): Verb | null {
   if (/\blow from (both hands|dummy|the table|hand)|\bplay(s|ing)? low\b|\bduck/i.test(c)) return 'low'
   if (/\bfollow/i.test(c)) return 'follow'
   if (/\bis (now )?played\b(?! (?:from|by|in|on)\b)|\blead|\bled\b|\bswitch|\breturn|\bcontinue|\bexit|\bcash|\bplays? off|\btries|\btry\b|\bruns?\b|\bcrosses|\benters|\bfinesse|\btest/i.test(c)) return 'lead'
-  if (/\bplay|\bproduc|\bdrops?\b|\bcalls? for|\b(go|goes|went|going) up|\bcover|\bovertake|\bfells?\b/i.test(c)) return 'play'
+  if (/\bplay|\bencourag|\bproduc|\bdrops?\b|\bcalls? for|\b(go|goes|went|going) up|\bcover|\bovertake|\bfells?\b/i.test(c)) return 'play'
   return null
 }
 
@@ -124,7 +145,7 @@ function mentionsOf(c: string, ctx: { hero: Seat | null; declarer: Seat; last: S
   const bare = new RegExp(String.raw`(?:${OWNER_RE}\s+|\bthe\s+|\bwith\s+(?:the\s+)?)(${RANKS_RE})\b(?! of)`, 'gi')
   for (const m of c.matchAll(bare)) if (!taken(m.index!)) out.push({ rank: RANKWORD[m[3].toLowerCase()], owner: owner(m[1], m[2]), at: m.index! })
   // "a small club", "another spade", "a trump", "a second spade".
-  const small = new RegExp(String.raw`\b(?:a|another|a second|a further|a small|a low|small|low|dummy's (?:second|third|fourth|last))\s+(?:small\s+|low\s+)?(${SUITS_RE}|trump)\b(?!\s+(?:suit|contract|slam|game|leads?|ruffs?|switch|stopper|losers?|finesse|tricks?)\b)`, 'gi') // prettier-ignore
+  const small = new RegExp(String.raw`\b(?:a|another|a second|a further|a middle|your (?:small|last)|a small|a low|small|low|dummy's (?:second|third|fourth|last))\s+(?:small\s+|low\s+)?(${SUITS_RE}|trump)\b(?!\s+(?:suit|contract|slam|game|leads?|ruffs?|switch|stopper|losers?|finesse|tricks?)\b)`, 'gi') // prettier-ignore
   for (const m of c.matchAll(small))
     out.push({ rank: 'x', suit: m[1].toLowerCase() === 'trump' ? (ctx.trump ?? undefined) : SUITWORD[m[1].toLowerCase()], at: m.index! })
   return out.sort((a, z) => a.at - z.at)
@@ -282,6 +303,31 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
     return turn === seat
   }
 
+  /** How many cards of the suit the side on lead can't see, and hasn't seen played. */
+  const unseen = (suit: string) =>
+    13 - [turn, partner(turn)].reduce((n, s) => n + [...(held[s] ?? [])].filter((c) => c[0] === suit).length, 0) - played.filter((c) => c[0] === suit).length
+  /**
+   * The side on lead plays a winner of the suit – from the hand on lead, else a small one to the other
+   * hand's. shown = what a defender who is out of the suit plays instead.
+   */
+  const playRound = (suit: string, shown: Partial<Record<Seat, string>> = {}): boolean => {
+    const from = turn
+    const to = partner(from)
+    if (!held[from] || !held[to]) return false
+    const best = (s: Seat) => [...held[s]!].filter((c) => c[0] === suit).sort((a, z) => RANK_ORDER(a) - RANK_ORDER(z))[0]
+    const theirs = Object.values(RANKWORD)
+      .map((x) => suit + x)
+      .filter((c) => !held[from]!.has(c) && !held[to]!.has(c) && !played.includes(c))
+      .sort((a, z) => RANK_ORDER(a) - RANK_ORDER(z))[0]
+    const wins = (c: string | undefined) => !!c && (!theirs || RANK_ORDER(c) < RANK_ORDER(theirs))
+    const next = () => (shown[turn] ? put(shown[turn]!) : filler())
+    if (wins(best(from))) {
+      if (!put(best(from))) return false
+    } else if (!wins(best(to)) || !put(suit + 'x') || !next() || !put(best(to))) return false
+    while (trick.length) if (!next()) return false
+    return true
+  }
+
   // The opening lead the coach checked comes first; the text's own mention of it is skipped.
   if (b.lead && b.lead.length === 2 && b.lead[1] !== 'x') {
     if (!held[turn] || held[turn]!.has(b.lead)) put(b.lead)
@@ -325,31 +371,67 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
     const sIdx = sentences.findIndex((x) => x.includes(clause))
     if (sIdx > sentenceAt) {
       sentenceAt = sIdx
-      fillers = fillers.filter((x) => x.guess)
+      // ("Partner encourages with the nine" is still about the trick before.)
+      if (!/\bencourag|\bon this trick\b/i.test(clause)) fillers = fillers.filter((x) => x.guess)
     }
     // A clause with no verb goes on with the last one ("…the ace of clubs, then the two").
     const own = verbOf(clause)
     const verb: Verb | null = own ?? prevVerb
     if (verb === 'stop') {
-      // "you continue with two further rounds of diamonds", "draw three more rounds of trumps": the side on
-      // lead plays its winners – from the hand on lead, else a small one to the other hand's.
+      // "you continue with two further rounds of diamonds", "draw three more rounds of trumps", "draw
+      // trumps in two rounds", "draw trumps, East discarding a spade on the second round".
       const r = /\b(two|three|four)\s+(?:further |more )?rounds of (trump|spade|heart|diamond|club)s?\b/i.exec(clause)
-      const suit = r && (r[2].toLowerCase() === 'trump' ? trump : SUITWORD[r[2].toLowerCase()])
-      if (!suit || !SEATS.every((s) => held[s])) return { cards: played, unread: clause }
+      const followed = /\bfollows? to (two|three|four) rounds\b/i.exec(clause)
+      const draws = /\bdraws? (?:the )?trumps(?: in (two|three|four) rounds)?\W*$/i.exec(clause)
+      const suit = r ? (r[2].toLowerCase() === 'trump' ? trump : SUITWORD[r[2].toLowerCase()]) : followed ? ledSuit() : draws && trump
+      if (!suit) return { cards: played, unread: clause }
+      let n = Number(RANKWORD[(r ?? followed ?? draws)?.[1]?.toLowerCase() ?? '']) - (followed ? 1 : 0)
       while (trick.length) if (!filler()) return { cards: played, unread: clause }
       const leader = turn
-      for (let k = Number(RANKWORD[r[1].toLowerCase()]); k > 0; k--) {
-        const best = (seats: Seat[]) =>
-          seats.flatMap((s) => [...held[s]!].filter((c) => c[0] === suit)).sort((a, z) => RANK_ORDER(a) - RANK_ORDER(z))[0]
-        const [from, to] = [turn, partner(turn)]
-        const theirs = best([nextSeat(from), nextSeat(to)])
-        const wins = (c: string | undefined) => !!c && (!theirs || RANK_ORDER(c) < RANK_ORDER(theirs))
-        const ok = wins(best([from])) ? put(best([from])) : wins(best([to])) && put(suit + 'x') && reach(to, false) && put(best([to]))
-        if (!ok) return { cards: played, unread: clause }
-        while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      let out: { seat: Seat; card: string; from: number } | undefined
+      if (draws && !draws[1]) {
+        // As many rounds as the longer defender has: from the hands, or from who shows out when.
+        const theirs = [nextSeat(turn), nextSeat(partner(turn))]
+        const count = (s: Seat) => [...held[s]!].filter((c) => c[0] === suit).length
+        const show = new RegExp(String.raw`\b(${SEAT_RE}) (?:discard|throw|shedd)ing a (${SUITS_RE}) on the (second|third) round\b`, 'i').exec(clauses[at + 1] ?? '')
+        const seat = show && seatWord(show[1], hero, declarer, last)
+        if (theirs.every((s) => held[s])) n = Math.max(...theirs.map(count))
+        else if (show && seat && theirs.includes(seat)) {
+          const had = show[3].toLowerCase() === 'second' ? 1 : 2
+          n = Math.max(had, unseen(suit) - had)
+          out = { seat, card: SUITWORD[show[2].toLowerCase()] + 'x', from: had }
+          clauses[at + 1] = ''
+        }
       }
+      // "East discarding three clubs": a defender nobody sees didn't follow throughout.
+      if (!out && verbOf(clauses[at + 1] ?? '') === 'discard' && !SEATS.every((s) => held[s])) return { cards: played, unread: clause }
+      if (!n) return { cards: played, unread: clause }
+      for (let k = 0; k < n; k++) if (!playRound(suit, out && k >= out.from ? { [out.seat]: out.card } : {})) return { cards: played, unread: clause }
       if (!sameSide(turn, leader)) return { cards: played, unread: clause }
       prevVerb = 'lead'
+      continue
+    }
+    // "East ruffs the second round of hearts", "East discards hearts on the second and third round of trumps":
+    // the rounds before it too. ("You play on hearts" just before says no more than that.)
+    const nth = (c: string) => {
+      const ruffs = new RegExp(String.raw`\b(${SEAT_RE}) ruffs the (second|third) round of (${SUITS_RE})s\b`, 'i').exec(c)
+      const throws = new RegExp(String.raw`\b(${SEAT_RE}) (?:discards|throws) (${SUITS_RE})s on the second-third round of trumps\b`, 'i').exec(c)
+      const seat = seatWord((ruffs ?? throws)?.[1] ?? '', hero, declarer, last)
+      if (!seat || !trump) return null
+      return ruffs
+        ? { seat, suit: SUITWORD[ruffs[3].toLowerCase()], card: trump + 'x', from: ruffs[2].toLowerCase() === 'second' ? 1 : 2, n: ruffs[2].toLowerCase() === 'second' ? 2 : 3 }
+        : { seat, suit: trump, card: SUITWORD[throws![2].toLowerCase()] + 'x', from: 1, n: 3 }
+    }
+    const on = /\bplays? on (spade|heart|diamond|club)s\W*$/i.exec(clause)
+    if (on && nth(clauses[at + 1] ?? '')?.suit === SUITWORD[on[1].toLowerCase()]) continue
+    const rounds = nth(clause)
+    if (rounds && !played.slice(1).some((c) => c[0] === rounds.suit && rounds.suit !== trump)) {
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      if (sameSide(turn, rounds.seat)) return { cards: played, unread: clause }
+      for (let k = 0; k < rounds.n; k++) if (!playRound(rounds.suit, k >= rounds.from ? { [rounds.seat]: rounds.card } : {})) return { cards: played, unread: clause }
+      if (rounds.seat !== hero) last = rounds.seat
+      prevVerb = verb
+      prevSubject = rounds.seat
       continue
     }
     if (own) cashing = own === 'lead' && /\bcash|\bplays? off/i.test(clause)
@@ -403,6 +485,14 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
       continue
     }
     if (verb === 'discard' && !ms.length && !own) continue
+    // "(you play off two winners) and discard two clubs from your hand": already put in, as the longest suit.
+    const several = own === 'discard' && !ms.length ? new RegExp(String.raw`\b(two|three) (${SUITS_RE})s\b`, 'i').exec(clause) : null
+    if (several) {
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
+      const thrown = fillers.filter((f) => f.guess && f.seat === (subject ?? hero) && played[f.index][0] === SUITWORD[several[2].toLowerCase()])
+      if (thrown.length !== Number(RANKWORD[several[1].toLowerCase()])) return { cards: played, unread: clause }
+      continue
+    }
     if (verb === 'discard' && !ms.length) {
       // "West shows out(, discarding a spade)": which card, if it's told, comes in the next words.
       const out = own && /\bshow(?:s|ed|ing)? out\b/i.test(clause) && subject
@@ -460,6 +550,10 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
       if ((from && from !== turn) || !put(ontoCard)) return { cards: played, unread: clause }
       ms.splice(onto, 1)
     }
+    // "the king wins. Declarer now ruffs a diamond": who still follows to the trick on the table ruffs the next one.
+    const ruffer = /\bin dummy\b|\bon the table\b/i.test(clause) ? partner(declarer) : /\bin hand\b/i.test(clause) ? declarer : subject
+    if (own === 'ruff' && trick.length && ms.length === 1 && ms[0].rank === 'x' && ms[0].suit === ledSuit() && ruffer && [...(held[ruffer] ?? [])].some((c) => c[0] === ledSuit()))
+      while (trick.length) if (!filler()) return { cards: played, unread: clause }
     // "ruffs a diamond" with no trick on the table: led from the hand to move, ruffed in the other.
     if (verb === 'ruff' && !trick.length && trump && ms.length === 1 && ms[0].rank === 'x' && ms[0].suit !== trump && sameSide(turn, declarer)) {
       if (!put(ms[0].suit + 'x') || !reach(partner(seatOfIndex(played.length - 1)), false) || !put(trump + 'x')) return { cards: played, unread: clause }

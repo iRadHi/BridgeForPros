@@ -19,7 +19,7 @@ import {
 import type { Board } from '../lib/board'
 import { completeDeal, maskPlayed, playablePrefix } from '../lib/play'
 import { autoPosition } from '../lib/playText'
-import { checkBoard } from '../lib/checkBoard'
+import { checkBoard, withoutOtherExample } from '../lib/checkBoard'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
@@ -350,6 +350,7 @@ export default function HomeworkEditor() {
    * checked or fixed (source isn't 'ocr') keeps its position.
    */
   const saveRead = async (qId: string, qb: Board | null, sb: Board | null, qNew: boolean, sNew: boolean) => {
+    if (qb && sb && sNew) sb = withoutOtherExample(qb, sb)
     if (qb?.source === 'ocr') {
       const pos = autoPosition(qb, sb?.hands)
       if (qNew || pos) qb = { ...qb, played: pos?.masked }

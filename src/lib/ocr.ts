@@ -268,6 +268,26 @@ function segments(lines: Line[]): Seg[] {
 }
 
 /**
+ * Two hand lines the OCR read as one tall line ("♦AKQJ6" over "♣863" → "p4 ar Q I?"): cut at the blank
+ * rows between them. The text is lost; the ranks are read from the pixels anyway.
+ */
+function splitTall(p: Page, segs: Seg[]): Seg[] {
+  const usual = segs.map((s) => s.y1 - s.y0).sort((a, b) => a - b)[segs.length >> 1]
+  return segs.flatMap((s) => {
+    if (s.y1 - s.y0 < usual * 1.8 || s.t.replace(/\s/g, '').length > 12) return [s]
+    const rows: [number, number][] = []
+    for (let y = s.y0; y < s.y1; y++) {
+      if (!p.ink.subarray(y * p.w + s.x0, y * p.w + s.x1).includes(1)) continue
+      const last = rows[rows.length - 1]
+      if (last && y - last[1] < usual * 0.1) last[1] = y + 1
+      else rows.push([y, y + 1])
+    }
+    const lines = rows.filter(([a, b]) => b - a > usual * 0.5)
+    return lines.length < 2 ? [s] : lines.map(([y0, y1]) => ({ ...s, y0: y0 - 4, y1: y1 + 4, t: '' }))
+  })
+}
+
+/**
  * Valid readings of the ranks in one crop. Tesseract sometimes drops a thin character ("KQ104" → "KQ04"),
  * so read it twice – as a line and as raw text – with a margin, and keep every valid reading.
  */
@@ -679,6 +699,18 @@ async function readAuction(
   for (const l of lines) {
     const heads = l.words.map((wd) => ({ wd, seat: inCompass(wd) ? null : seatWord(wd.t) })).filter((x) => x.seat)
     if (heads.length < 2 || heads.length > 4) continue
+    // Three seats in a row and a short word where the fourth belongs: a seat letter read wrong ("B" for S).
+    if (heads.length === 3) {
+      const mid = (b: Box) => (b.x0 + b.x1) / 2
+      const gap = (mid(heads[2].wd) - mid(heads[0].wd)) / 2
+      const free = l.words.filter((wd) => wd.t.length <= 2 && !inCompass(wd) && !heads.some((x) => x.wd === wd) && !diagram.some((b) => wd.x0 < b.x1 && wd.x1 > b.x0 && wd.y0 < b.y1 && wd.y1 > b.y0))
+      const at = (x: number) => free.find((wd) => Math.abs(mid(wd) - x) < gap * 0.3)
+      const before = at(mid(heads[0].wd) - gap)
+      const after = at(mid(heads[2].wd) + gap)
+      const fourth = nextSeat(heads[2].seat!)
+      if (before) heads.unshift({ wd: before, seat: fourth })
+      else if (after) heads.push({ wd: after, seat: fourth })
+    }
     const seats = heads.map((x) => x.seat!)
     if (new Set(seats).size !== seats.length) continue
     const clockwise = seats.every((s, i) => i === 0 || s === nextSeat(seats[i - 1]))
@@ -687,9 +719,9 @@ async function readAuction(
     const cols = heads.map((x) => ({ seat: x.seat!, cx: (x.wd.x0 + x.wd.x1) / 2 }))
     // The header words themselves: the OCR's line may also hold a taller hand line beside the table.
     // One word may be read too tall ("| SOUTH" with scan noise) or too short (an italic "w"):
-    // the median of several, the shorter of two.
+    // the median of several (the lower one of four), the shorter of two.
     const hs = heads.map((x) => x.wd.y1 - x.wd.y0).sort((a, b) => a - b)
-    const lh = hs.length >= 3 ? (hs[(hs.length - 1) >> 1] + hs[hs.length >> 1]) / 2 : hs[0]
+    const lh = hs[(hs.length - 1) >> 1]
     const headBottom = Math.max(...heads.map((x) => x.wd.y1))
     const spacing = (cols[cols.length - 1].cx - cols[0].cx) / (cols.length - 1)
     const colBox = (i: number) => ({ x0: cols[i].cx - spacing / 2, x1: cols[i].cx + spacing / 2 })
@@ -840,7 +872,7 @@ async function readCell(p: Page, cell: Box, lh: number, templates: Templates, w:
   if (y1 - y0 < lh * 0.3) return '-' // a dash
   const r = await w.page.recognize(p.canvas, { rectangle: rect(p, x0 - 6, y0 - 6, x1 - x0 + 12, y1 - y0 + 12) })
   const t = r.data.text.replace(/[()¹²³*:]/g, ' ').trim()
-  if (/all|throughout|^[il1|]{1,2}\s*pass/i.test(t)) return 'END' // "ll pass": the A is cut off
+  if (/all|throughout|^[il1|]{1,2}\s*pass|^al[^a-z]*$/i.test(t)) return 'END' // "ll pass": the A is cut off; "Al'|": a worn l
   if (/^pass/i.test(t)) return 'P'
   if (/^[—–_\-=~]+$/.test(t.replace(/\s/g, ''))) return '-'
   if (/^r(e)?dbl|^redoub/i.test(t)) return 'XX'
@@ -959,7 +991,7 @@ export function readContractText(text: string): { contract: string; declarer: Se
 
 const CARD = String.raw`([♠♥♦♣])\s?(10|[AKQJ2-9])\b`
 const WORDCARD = String.raw`(ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s?\b`
-const LEADVERB = String.raw`\b(?:leads?|led|leading|tries|try|opens?|starts?)\s+(?:with\s+|off\s+|of\s+)?(?:the\s+)?`
+const LEADVERB = String.raw`\b(?:leads?|led|leading|tries|try|opens?|starts?)\s+(?:with\s+|off\s+|of\s+)?(?:the\s+)?(?:singleton\s+)?`
 /** Suit first: "the diamond four". */
 const SUITRANK = String.raw`(spade|heart|diamond|club) (ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two)\b`
 /** Stated outright ("♠Q led", "Opening lead: ♥J"), then said in the text ("West leads the ♣10", "the ♦K lead"). */
@@ -968,6 +1000,8 @@ const LEAD_TEXT: [RegExp, 'sym' | 'word' | 'suitword'][] = [
   [new RegExp(LEADVERB + CARD, 'gi'), 'sym'],
   [new RegExp(LEADVERB + WORDCARD, 'gi'), 'word'],
   [new RegExp(LEADVERB + SUITRANK, 'gi'), 'suitword'],
+  // "leads the ace and another spade".
+  [new RegExp(LEADVERB + WORDCARD.replace(' of ', ' and another '), 'gi'), 'word'],
   [new RegExp(String.raw`\bthe\s+` + CARD + String.raw`\s*lead\b`, 'gi'), 'sym'],
   [new RegExp(String.raw`\bthe\s+` + WORDCARD + String.raw`\s*(?:is\s+|was\s+)?led\b`, 'gi'), 'word'],
 ]
@@ -1080,6 +1114,7 @@ function fixSymbols(p: Page, words: Word[], templates: Templates): string {
   return ws
     .join(' ')
     .replace(/¥(?=ou\b)/g, 'Y')
+    .replace(/\bvou(?=r?\b)/g, 'you')
     .replace(/\*(?=[‘'"“])/g, '')
 }
 
@@ -1149,7 +1184,7 @@ export async function createOcr(): Promise<Ocr> {
   async function readImage(blob: Blob) {
     const p = await prepare(blob)
     const lines = await readLines(p.canvas)
-    const hands = await findHands(p, segments(lines), ranks)
+    const hands = await findHands(p, splitTall(p, segments(lines)), ranks)
     if (hands.length) hands.push(...(await findMoreHands(p, hands, ranks)))
     const templates: Templates = [[], [], [], []]
     for (const h of hands)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import withSolution from './__fixtures__/playText1912.json'
 import { emptyBoard, type Board } from './board'
-import { auctionProblem, checkBoard } from './checkBoard'
+import { auctionProblem, checkBoard, withoutOtherExample } from './checkBoard'
 import { autoPosition } from './playText'
 
 type Fixture = (typeof withSolution)[number]
@@ -51,6 +51,17 @@ describe('checkBoard', () => {
     expect(checkBoard(odd, sol(f))).not.toEqual([])
     expect(checkBoard(odd, sol(f), true)).toEqual([])
     expect(checkBoard({ ...odd, played: ['H2', 'H6', 'H3', 'Hx'] }, sol(f), true)).not.toEqual([])
+  })
+})
+
+describe('withoutOtherExample', () => {
+  const hands = (n: string, s: string) => ({ N: n.split('.'), S: s.split('.') })
+  const q = { ...emptyBoard(), hands: hands('73.K865.KQ83.K72', 'AK5.AQJ72.A.JT64') } as Board
+  const other = { ...emptyBoard(), hands: hands('54.K9832.AJ87.A3', 'A87.AQT64.K65.75') } as Board
+  it("drops a second example's hands, but not a wrong solution's", () => {
+    expect(withoutOtherExample(q, { ...other, auction: ['1H', 'P', 'P', 'P'] }).hands).toEqual({})
+    expect(withoutOtherExample(q, other).hands).toEqual(other.hands)
+    expect(withoutOtherExample(q, { ...q, auction: ['1H', 'P', 'P', 'P'] }).hands).toEqual(q.hands)
   })
 })
 

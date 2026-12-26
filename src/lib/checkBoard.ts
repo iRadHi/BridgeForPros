@@ -3,8 +3,8 @@
  * describes, by the rules of the game alone. What it returns is kept with the board (Board.issues):
  * the players' play table opens only when it's empty.
  */
-import { SEATS, boardProblems, contractFromAuction, nextSeat, seatName, type Board } from './board'
-import { completeDeal, playablePrefix, seatsOfPlay } from './play'
+import { SEATS, boardProblems, contractFromAuction, emptyBoard, nextSeat, seatName, type Board } from './board'
+import { completeDeal, playablePrefix, seatsOfPlay, type Deal } from './play'
 import { fullDeal, heroOf, readStory } from './playText'
 
 /** The first thing wrong with an auction, or null. */
@@ -43,6 +43,20 @@ export function auctionProblem(b: Board): string | null {
   return null
 }
 
+/** The solution's hands are of another deal than the question's (showing the question's own again is fine). */
+const clashes = (q: Board, deal: Deal, solution?: Board['hands'] | null) =>
+  !!solution && deal.random.length > 0 && SEATS.some((s) => solution[s] && !SEATS.some((t) => q.hands[t]?.join() === solution[s]!.join()))
+
+/**
+ * A solution's explanation may go on to a second example, with its own auction and hands: when they don't
+ * fit the question, that diagram isn't its solution. (A diagram with no auction that doesn't fit stays, and
+ * checkBoard reports it: the wrong solution may have been uploaded.)
+ */
+export function withoutOtherExample(q: Board, sol: Board): Board {
+  const deal = sol.auction.length ? completeDeal(q, sol.hands) : null
+  return deal && clashes(q, deal, sol.hands) ? { ...emptyBoard(), text: sol.text, source: sol.source } : sol
+}
+
 /**
  * What stops this board from being played as the question describes it. [] = nothing.
  * solution = the solution's diagram. byHand = a person set the position: only the rules are checked,
@@ -60,7 +74,7 @@ export function checkBoard(b: Board, solution?: Board['hands'] | null, byHand = 
   const deal = completeDeal(b, solution)
   if (!deal || playablePrefix(deal, b.contract, declarer, played).length < played.length)
     return ['אחד הקלפים ששוחקו לא חוקי במצב הזה']
-  if (solution && SEATS.some((s) => solution[s]) && deal.random.length) out.push('הידיים בפתרון לא מתאימות לידיים בשאלה')
+  if (clashes(b, deal, solution)) out.push('הידיים בפתרון לא מתאימות לידיים בשאלה')
 
   // Who is to play now: the seat of one more card.
   const seats = seatsOfPlay(b.contract, declarer, [...played, 'Sx'])
