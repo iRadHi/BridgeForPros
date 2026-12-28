@@ -128,15 +128,17 @@ export function completeDeal(b: Board, solution?: Board['hands'] | null, rnd: ()
  * The cards played as the public question shows them: a card of a hand the question hides becomes
  * 'Sx' (a small spade) – unless it's the lead, it's named in the question's text, or it won the
  * trick. The real cards stay with the solution, which players see only later.
+ * told = more cards the text names, without their suit ("West plays the eight"): see maskHidden.
  */
-export function maskPlayed(b: Board, played: string[]): string[] {
+export function maskPlayed(b: Board, played: string[], told: string[] = []): string[] {
   if (!b.contract || !b.declarer) return played
   const seats = seatsOfPlay(b.contract, b.declarer, played)
-  const named = new Set(
-    [...b.text.matchAll(/([♠♥♦♣])\s*(10|[AKQJ2-9])/g)].map(
+  const named = new Set([
+    ...told,
+    ...[...b.text.matchAll(/([♠♥♦♣])\s*(10|[AKQJ2-9])/g)].map(
       (m) => SUIT_LETTERS['♠♥♦♣'.indexOf(m[1])] + (m[2] === '10' ? 'T' : m[2]),
     ),
-  )
+  ])
   // Named in words too: "the queen of spades", "the eight of clubs".
   const RANK_WORD: Record<string, string> = { ace: 'A', king: 'K', queen: 'Q', jack: 'J', knave: 'J', ten: 'T', nine: '9', eight: '8', seven: '7', six: '6', five: '5', four: '4', three: '3', two: '2' } // prettier-ignore
   for (const m of b.text.matchAll(/\b(ace|king|queen|jack|knave|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s?\b/gi))

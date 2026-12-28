@@ -676,6 +676,12 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
   return { cards: played, unread: doubt }
 }
 
+/**
+ * maskPlayed, keeping the cards the story names by rank alone ("on the ace of clubs West plays the eight").
+ * Read without the solution, so a hidden hand's card it gives is always one the text names.
+ */
+export const maskHidden = (b: Board, played: string[]) => maskPlayed(b, played, readPlay(b))
+
 /** The whole deal, when the question and the solution's diagram give it. */
 export const fullDeal = (q: Board, solHands?: Board['hands'] | null) => {
   const deal = completeDeal(q, solHands)
@@ -696,5 +702,5 @@ export function autoPosition(q: Board, solHands?: Board['hands'] | null): { mask
   const ok = playablePrefix(deal, q.contract, q.declarer, cards)
   if (ok.length < 2) return
   const real = deal.random.length ? undefined : ok
-  return { masked: maskPlayed(q, real ?? cards.slice(0, ok.length)), real }
+  return { masked: maskHidden(q, real ?? cards.slice(0, ok.length)), real }
 }

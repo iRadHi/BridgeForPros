@@ -346,7 +346,7 @@
    ]
   },
   "solHands": null,
-  "played": "SJ S3 Sx SA HA Hx H5 Hx HQ Hx H6 Hx DA Dx D3 Dx SK Sx S7 Sx S5 Sx H8 C3 DK Dx C4 Dx DQ Dx C6 Dx D8 C5",
+  "played": "SJ S3 SQ SA HA Hx H5 Hx HQ Hx H6 Hx DA Dx D3 Dx SK Sx S7 Sx S5 Sx H8 C3 DK Dx C4 Dx DQ Dx C6 Dx D8 C5",
   "turn": "S"
  },
  {
@@ -370,7 +370,7 @@
    ]
   },
   "solHands": null,
-  "played": "HK HA Hx H4 SA Sx S2 Sx S3 Hx SK Sx SQ Sx S4 Hx CA Cx C5 Cx",
+  "played": "HK HA Hx H4 SA Sx S2 Sx S3 Hx SK Sx SQ Sx S4 Hx CA C8 C5 C2",
   "turn": "S"
  },
  {
@@ -418,7 +418,7 @@
    ]
   },
   "solHands": null,
-  "played": "DJ DQ DA D5 CA S3 Cx C3 H4 Hx HA Hx HK Sx H5 Hx Dx D8 Dx DK",
+  "played": "DJ DQ DA D5 CA S3 Cx C3 H4 Hx HA Hx HK Sx H5 Hx Dx D8 DT DK",
   "turn": "N"
  },
  {
@@ -442,7 +442,7 @@
    ]
   },
   "solHands": null,
-  "played": "CT C7 Cx CK H7 Hx HA D2 DJ DA D3 Dx CQ CA H3 C8 DK Dx C9 Dx",
+  "played": "CT C7 Cx CK H7 H2 HA D2 DJ DA D3 Dx CQ CA H3 C8 DK DT C9 D9",
   "turn": "S"
  },
  {

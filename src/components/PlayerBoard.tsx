@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { check, db, imageUrl, type Question, type Solution } from '../lib/api'
 import type { Board } from '../lib/board'
 import { checkBoard } from '../lib/checkBoard'
-import { maskPlayed } from '../lib/play'
+import { maskHidden } from '../lib/playText'
 import BoardDiagram from './BoardDiagram'
 import BoardEditor from './BoardEditor'
 import PlayTable from './PlayTable'
@@ -47,7 +47,7 @@ export default function PlayerBoard({
 
   const send = async (fixed: Board | null) => {
     // Cards of hidden hands stay hidden from the other players (as in the coach's position).
-    if (fixed?.played) fixed = { ...fixed, played: maskPlayed(fixed, fixed.played) }
+    if (fixed?.played) fixed = { ...fixed, played: maskHidden(fixed, fixed.played) }
     // A person set the position: only the rules of the game are checked.
     if (fixed) fixed = { ...fixed, issues: checkBoard(fixed, solution?.board?.hands, true) }
     setBusy(true)

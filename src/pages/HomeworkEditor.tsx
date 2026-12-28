@@ -17,8 +17,8 @@ import {
   type Task,
 } from '../lib/api'
 import type { Board } from '../lib/board'
-import { completeDeal, maskPlayed, playablePrefix } from '../lib/play'
-import { autoPosition } from '../lib/playText'
+import { completeDeal, playablePrefix } from '../lib/play'
+import { autoPosition, maskHidden } from '../lib/playText'
 import { checkBoard, withoutOtherExample } from '../lib/checkBoard'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
@@ -430,12 +430,12 @@ export default function HomeworkEditor() {
 
   /**
    * The question's position (cards already played), recorded by the coach on the play table.
-   * Players see it before the solution, so cards of hidden hands are masked there (maskPlayed);
+   * Players see it before the solution, so cards of hidden hands are masked there (maskHidden);
    * the real cards are kept with the solution's diagram, which they see only with the solution.
    */
   const savePosition = (q: Question, played: string[] | undefined) =>
     run('שומר…', async () => {
-      const masked = played && maskPlayed(q.board!, played)
+      const masked = played && maskHidden(q.board!, played)
       const sol = solutions.get(q.id)?.board
       const board = { ...q.board!, played: masked }
       board.issues = checkBoard(board, sol?.hands, !!played)
@@ -481,7 +481,7 @@ export default function HomeworkEditor() {
             .eq('question_id', q.id),
         )
       }
-      if (board?.played) board = { ...board, played: maskPlayed(board, board.played) }
+      if (board?.played) board = { ...board, played: maskHidden(board, board.played) }
       // A position the coach changed, or a board already open, is trusted; one read from the text must
       // be read to its end.
       const read = board && autoPosition(board, sol?.hands)

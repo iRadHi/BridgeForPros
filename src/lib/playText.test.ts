@@ -68,6 +68,18 @@ describe('autoPosition with the solution hands', () => {
 })
 
 describe('autoPosition', () => {
+  it('keeps hidden cards the text names by rank alone (26/12 SET 1 question 8)', () => {
+    const q = {
+      ...emptyBoard(),
+      text: 'West leads the king of hearts against your spade slam and you win with dummy’s ace. East discards hearts on the second and third round of trumps. On the ace of clubs West plays the eight and East the two. How should you continue?',
+      contract: '6S',
+      declarer: 'S',
+      lead: 'HK',
+      hands: { N: ['A943', 'A7', 'A9652', '75'], S: ['KQJ82', '4', '83', 'AKQT4'] },
+    } as Board
+    expect(autoPosition(q)?.masked.slice(-4)).toEqual(['CA', 'C8', 'C5', 'C2'])
+  })
+
   it('gives the real cards with the full deal and masks the hidden hands', () => {
     const f = boards.find((b) => b.key === '05/12_SET2_2')!
     const pos = autoPosition(f.board)
