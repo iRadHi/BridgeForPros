@@ -26,6 +26,12 @@ describe('checkBoard', () => {
     expect(checkBoard({ ...b, played: pos?.masked }, sol(f))).toEqual([])
   })
 
+  // One was locked by a card the text gives after "on which", read into the trick before it.
+  it.each(longer.filter((f) => f.key.startsWith('26/12b')).map((f) => [f.key, f as Fixture] as const))('opens %s', (_, f) => {
+    const b = boardOf(f)
+    expect(checkBoard({ ...b, played: autoPosition(b, sol(f))?.masked }, sol(f))).toEqual([])
+  })
+
   // The wrong positions these boards were first given.
   it.each([
     ['SET1_4', 'H2 H6 H3 Hx'],

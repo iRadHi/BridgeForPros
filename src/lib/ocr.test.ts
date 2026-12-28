@@ -5,6 +5,7 @@ describe('readLead', () => {
   it('reads the lead in words', () => {
     expect(readLead('West leads the seven of spades against South’s three no trump')).toBe('S7')
     expect(readLead('You lead the king of hearts against South’s four spade contract')).toBe('HK')
+    expect(readLead('West leads the spade deuce. Plan the play.')).toBe('S2')
     expect(readLead('With no very attractive lead, you try the knave of diamonds against South’s doubled contract')).toBe('DJ')
     expect(readLead('West starts with the ace of clubs')).toBe('CA')
     expect(readLead('West leads the ace and another spade against South’s three heart contract')).toBe('SA')

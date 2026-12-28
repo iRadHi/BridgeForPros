@@ -219,6 +219,18 @@ function corr(a: Float32Array, b: Float32Array, rows = N) {
 /** Suit symbols cut from this image's hands: templates[suitIndex] = shapes. */
 type Templates = Float32Array[][]
 
+/** ♠ and ♣ without badly cut symbols (a void's ♣ with its dash): of shapes that don't match, those like the other black ones stay. */
+function goodTemplates(all: Templates): Templates {
+  const flat = [...all[0], ...all[3]]
+  const fit = (t: Float32Array) => flat.reduce((sum, x) => sum + corr(t, x), 0)
+  return all.map((list, suit) => {
+    if (suit === 1 || suit === 2) return list
+    const kept: Float32Array[] = []
+    for (const t of [...list].sort((a, b) => fit(b) - fit(a))) if (!kept.length || kept.some((k) => corr(k, t) >= 0.5)) kept.push(t)
+    return kept
+  })
+}
+
 function classifySuit(p: Page, box: Box, templates: Templates): { suit: number; score: number } | null {
   const s = shape(p, box)
   if (!s) return null
@@ -234,8 +246,11 @@ function classifySuit(p: Page, box: Box, templates: Templates): { suit: number; 
     const top = (list: Float32Array[]) => list.reduce((sum, t) => sum + corr(s, t, Math.round(N * 0.4)), 0) / list.length
     const d = top(templates[0]) - top(templates[3])
     // Too close to call: better unread ("?" for the coach) than the wrong suit. In the sample books every
-    // wrong ♠/♣ was decided by less than this.
-    if (Math.abs(d) < 0.04) return null
+    // wrong ♠/♣ was decided by less than this. In print where the two look much alike the scores are all
+    // close: there it counts how far towards one of them the symbol is.
+    const pairs = templates[0].flatMap((a) => templates[3].map((b) => corr(a, b, Math.round(N * 0.4))))
+    const apart = 1 - pairs.reduce((sum, x) => sum + x, 0) / pairs.length
+    if (Math.abs(d) < 0.04 && Math.abs(d) < apart * 0.3) return null
     best.suit = d > 0 ? 0 : 3
   }
   return best.suit >= 0 ? best : null
@@ -956,7 +971,7 @@ const META =
 const NUM: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7' }
 const STRAIN: Record<string, string> = { no: 'N', spade: 'S', heart: 'H', diamond: 'D', club: 'C' }
 const RANKWORD: Record<string, string> = {
-  ace: 'A', king: 'K', queen: 'Q', knave: 'J', jack: 'J', ten: 'T', nine: '9', eight: '8', seven: '7', six: '6', five: '5', four: '4', three: '3', two: '2', // prettier-ignore
+  ace: 'A', king: 'K', queen: 'Q', knave: 'J', jack: 'J', ten: 'T', nine: '9', eight: '8', seven: '7', six: '6', five: '5', four: '4', three: '3', two: '2', deuce: '2', // prettier-ignore
 }
 const SUITWORD: Record<string, string> = { spade: 'S', heart: 'H', diamond: 'D', club: 'C' }
 
@@ -990,10 +1005,10 @@ export function readContractText(text: string): { contract: string; declarer: Se
 }
 
 const CARD = String.raw`([♠♥♦♣])\s?(10|[AKQJ2-9])\b`
-const WORDCARD = String.raw`(ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two) of (spade|heart|diamond|club)s?\b`
+const WORDCARD = String.raw`(ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two|deuce) of (spade|heart|diamond|club)s?\b`
 const LEADVERB = String.raw`\b(?:leads?|led|leading|tries|try|opens?|starts?)\s+(?:with\s+|off\s+|of\s+)?(?:the\s+)?(?:singleton\s+)?`
 /** Suit first: "the diamond four". */
-const SUITRANK = String.raw`(spade|heart|diamond|club) (ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two)\b`
+const SUITRANK = String.raw`(spade|heart|diamond|club) (ace|king|queen|knave|jack|ten|nine|eight|seven|six|five|four|three|two|deuce)\b`
 /** Stated outright ("♠Q led", "Opening lead: ♥J"), then said in the text ("West leads the ♣10", "the ♦K lead"). */
 const LEAD_LABEL = [new RegExp(CARD + String.raw`\s*(?:is\s+|was\s+)?led\b`, 'i'), new RegExp(String.raw`opening lead:?\s*(?:is\s+)?(?:the\s+)?` + CARD, 'i')]
 const LEAD_TEXT: [RegExp, 'sym' | 'word' | 'suitword'][] = [
@@ -1083,6 +1098,8 @@ function fixSymbols(p: Page, words: Word[], templates: Templates): string {
   const notSymbol = /^[-–—/+=:;'"‘’“”().,!?]+$/
   const ws = words.map((w, i) => {
     const t = w.t
+    // A split ("4-3", "4-5-2-2") or a word in brackets ("(so") holds no symbol.
+    if (/^\W*\d(?:[-–—]\d)+\W*$/.test(t) || /^\([a-z]{2,}$/.test(t)) return t
     const next = words[i + 1]?.t ?? ''
     // A short non-word right before a rank ("the & 8", "the 4 K", "the ? 4").
     if (t.length <= 3 && !plain.test(t) && (t === '?' || !notSymbol.test(t)) && !/^[A-Za-z]{2,}$/.test(t) && /^(10|[AKQJ2-9])\b/.test(next)) {
@@ -1192,7 +1209,7 @@ export async function createOcr(): Promise<Ocr> {
         const s = shape(p, g)
         if (s) templates[i].push(s)
       })
-    return { p, lines, hands, templates, cut: columnCut(p, lines) }
+    return { p, lines, hands, templates: goodTemplates(templates), cut: columnCut(p, lines) }
   }
 
   async function read(images: Blob[]): Promise<Board> {

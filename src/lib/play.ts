@@ -88,6 +88,14 @@ export function completeDeal(b: Board, solution?: Board['hands'] | null, rnd: ()
     if (c[0] !== led) (voids[s] ??= new Set()).add(led)
   })
 
+  // A card only one hidden seat can still hold (the other showed out of the suit) is that seat's: dealt
+  // at random, two seats out of a suit each would often leave one of them with cards it can't have.
+  const sole = missing.map((s) => free.filter((c) => !voids[s]?.has(c[0]) && missing.every((t) => t === s || voids[t]?.has(c[0]))))
+  if (missing.every((s, i) => (forced[s]?.length ?? 0) + sole[i].length <= 13)) {
+    missing.forEach((s, i) => sole[i].length && (forced[s] ??= []).push(...sole[i]))
+    free = free.filter((c) => !sole.some((x) => x.includes(c)))
+  }
+
   // The hidden hands should fit the bidding (natural meanings): points and suit lengths.
   const fromAuction = b.dealer && b.auction.length ? auctionLimits(b.dealer, b.auction) : {}
   const limited = missing.filter((s) => fromAuction[s])

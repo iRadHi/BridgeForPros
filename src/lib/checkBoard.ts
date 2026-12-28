@@ -99,7 +99,7 @@ export function checkBoard(b: Board, solution?: Board['hands'] | null, byHand = 
     const missing = missingCard(b.text, full ? story.cards : played)
     if (story.unread?.trim()) out.push(`לא הובן בטקסט: "${story.unread.trim()}"`)
     else if (story.cards.length > 1 || played.length > 1) {
-      if (story.cards.length !== played.length || told.some((c, i) => c[1] !== 'x' && played[i] !== c))
+      if (story.cards.length !== played.length || told.some((c, i) => c[1] !== 'x' && c === story.cards[i] && played[i] !== c))
         out.push('הקלפים ששוחקו לא תואמים לסיפור בטקסט')
       else if (missing) out.push(`קלף שמוזכר בטקסט לא שוחק: "${missing.trim()}"`)
     }

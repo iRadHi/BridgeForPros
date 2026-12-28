@@ -586,5 +586,153 @@
   },
   "played": "C9 C2 C6 C3 C4 C7 CA C5 CK C8 S2 CJ",
   "turn": "E"
+ },
+ {
+  "key": "26/12b_SET3_1",
+  "text": "In response to your partner’s double you lead the six of diamonds against South’s slam. The ace is played from dummy, your partner contributing the knave and declarer the two. The queen of spades is run from dummy and you allow it to win. On the two of spades partner throws the king of diamonds, South plays the nine of spades and your king wins. What now?",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "D6",
+  "hands": {
+   "N": [
+    "Q82",
+    "AK7",
+    "AT53",
+    "865"
+   ],
+   "W": [
+    "K74",
+    "852",
+    "864",
+    "JT93"
+   ]
+  },
+  "solHands": {
+   "E": [
+    "5",
+    "QT63",
+    "KQJ97",
+    "742"
+   ],
+   "S": [
+    "AJT963",
+    "J94",
+    "2",
+    "AKQ"
+   ]
+  },
+  "played": "D6 DA DJ D2 SQ S5 S3 S4 S2 DK S9 SK",
+  "turn": "W"
+ },
+ {
+  "key": "26/12b_SET3_4",
+  "text": "Your partner leads the six of diamonds against South’s contract of six clubs. The three is played from dummy and your nine is taken by declarer’s king. The king of clubs is now played, and when you duck declarer continues with the queen, on which your partner throws the four of hearts. How do you plan your defence?",
+  "contract": "6C",
+  "declarer": "S",
+  "lead": "D6",
+  "hands": {
+   "N": [
+    "AKJ5",
+    "T972",
+    "J43",
+    "96"
+   ],
+   "E": [
+    "Q84",
+    "KJ",
+    "QT972",
+    "A85"
+   ]
+  },
+  "solHands": {
+   "W": [
+    "962",
+    "Q86543",
+    "865",
+    "4"
+   ],
+   "S": [
+    "T73",
+    "A",
+    "AK",
+    "KQJT732"
+   ]
+  },
+  "played": "D6 D3 D9 DK CK C4 C6 C5 CQ H4 C9",
+  "turn": "E"
+ },
+ {
+  "key": "26/12b_SET3_5",
+  "text": "After the above lively bidding West leads the knave of clubs against the grand slam. The five is played from dummy, you put in the eight and the ace wins. Declarer cashes the ace of hearts, ace and king of spades and leads a diamond, on which partner discards a heart. How do you plan your defence?",
+  "contract": "7N",
+  "declarer": "S",
+  "lead": "CJ",
+  "hands": {
+   "N": [
+    "754",
+    "3",
+    "AKJT763",
+    "95"
+   ],
+   "E": [
+    "962",
+    "Q8",
+    "95",
+    "KQ8742"
+   ]
+  },
+  "solHands": {
+   "W": [
+    "J83",
+    "KJT97542",
+    "",
+    "JT"
+   ],
+   "S": [
+    "AKQT",
+    "A6",
+    "Q842",
+    "A63"
+   ]
+  },
+  "played": "CJ C5 C8 CA HA H2 H3 H8 SA S3 S4 S2 SK S8 S5 S6 D2 H4 D3",
+  "turn": "E"
+ },
+ {
+  "key": "26/12b_SET3_6",
+  "text": "West leads the spade jack. East discards a heart on the second spade. Plan the play.",
+  "contract": "6S",
+  "declarer": "S",
+  "lead": "SJ",
+  "hands": {
+   "N": [
+    "32",
+    "AT53",
+    "7542",
+    "863"
+   ],
+   "S": [
+    "AKQ654",
+    "",
+    "AKQ",
+    "AKQ2"
+   ]
+  },
+  "solHands": {
+   "W": [
+    "JT97",
+    "K764",
+    "T86",
+    "75"
+   ],
+   "E": [
+    "8",
+    "QJ982",
+    "J93",
+    "JT94"
+   ]
+  },
+  "played": "SJ S2 S8 SQ SA S7 S3 H2",
+  "turn": "S"
  }
 ]
