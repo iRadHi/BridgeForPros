@@ -93,6 +93,17 @@ export function normalize(text: string): string {
   return t
 }
 
+/** The text up to its question, as plain words. */
+const storyOf = (text: string) =>
+  normalize(text).split(/\?|\b(?:how (?:do|should|would|will) you|what (?:now|next|do|is|should|card)|which card|plan the (?:play|defence))\b/i)[0]
+
+/** The first card the story names that isn't among these cards ("the eight" = an eight of any suit). */
+export function missingCard(text: string, cards: string[]): string | undefined {
+  const named = new RegExp(String.raw`(?:\bthe|\bwith|'s|\byour|\bhis)\s+(${RANKS_RE})\b(?: of (${SUITS_RE})s?\b)?`, 'gi')
+  for (const [words, rank, suit] of storyOf(text).matchAll(named))
+    if (!cards.some((c) => c[1] === RANKWORD[rank.toLowerCase()] && (!suit || c[0] === SUITWORD[suit.toLowerCase()]))) return words
+}
+
 /** Seat words → seats, for this deal (you = hero). */
 function seatWord(w: string, hero: Seat | null, declarer: Seat, last: Seat | null): Seat | undefined {
   const s = w.toLowerCase().replace(/'s$/, '')
@@ -335,7 +346,7 @@ export function readStory(b: Board, full?: Board['hands']): { cards: string[]; u
   let leadSkipped = !played.length
 
   // The narrative ends where the question starts.
-  const story = normalize(b.text).split(/\?|\b(?:how (?:do|should|would|will) you|what (?:now|next|do|is|should|card)|which card|plan the (?:play|defence))\b/i)[0]
+  const story = storyOf(b.text)
   // "Ace of spades, four, five, three. Two of spades, six, jack, ten.": each trick's cards in order.
   const listed = new RegExp(String.raw`^\W*(?:the )?(${RANKS_RE}) of (${SUITS_RE})s?((?:,\s*(?:${RANKS_RE}))*),?\s*\.?\s*$`, 'i')
   const tricks = story.split(/(?<=\.)\s+/).filter((x) => x.trim())

@@ -5,7 +5,7 @@
  */
 import { SEATS, boardProblems, contractFromAuction, emptyBoard, nextSeat, seatName, type Board } from './board'
 import { completeDeal, playablePrefix, seatsOfPlay, type Deal } from './play'
-import { fullDeal, heroOf, readStory } from './playText'
+import { fullDeal, heroOf, missingCard, readPlay, readStory } from './playText'
 
 /** The first thing wrong with an auction, or null. */
 export function auctionProblem(b: Board): string | null {
@@ -92,10 +92,16 @@ export function checkBoard(b: Board, solution?: Board['hands'] | null, byHand = 
   if (!reached) out.push(`התור אצל ${seatName[turn]}, אבל השאלה פונה אל ${seatName[hero]}`)
 
   if (!byHand) {
-    const story = readStory(b, fullDeal(b, solution))
+    const full = fullDeal(b, solution)
+    const story = readStory(b, full)
+    // Read without the solution: a rank it gives is one the text names, so it must show in the position.
+    const told = readPlay(b)
+    const missing = missingCard(b.text, full ? story.cards : played)
     if (story.unread?.trim()) out.push(`לא הובן בטקסט: "${story.unread.trim()}"`)
     else if (story.cards.length > 1 || played.length > 1) {
-      if (story.cards.length !== played.length) out.push('הקלפים ששוחקו לא תואמים לסיפור בטקסט')
+      if (story.cards.length !== played.length || told.some((c, i) => c[1] !== 'x' && played[i] !== c))
+        out.push('הקלפים ששוחקו לא תואמים לסיפור בטקסט')
+      else if (missing) out.push(`קלף שמוזכר בטקסט לא שוחק: "${missing.trim()}"`)
     }
     if (!/\?|\bp[li]an (?:the|your) (?:play|defen[cs]e)\b/i.test(b.text)) out.push('לא נמצאה שאלה בטקסט')
   }

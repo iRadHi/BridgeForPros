@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import withSolution from './__fixtures__/playText1912.json'
+import longer from './__fixtures__/playTextFull.json'
 import { emptyBoard, type Board } from './board'
 import { auctionProblem, checkBoard, withoutOtherExample } from './checkBoard'
-import { autoPosition } from './playText'
+import { autoPosition, missingCard } from './playText'
 
 type Fixture = (typeof withSolution)[number]
 const boardOf = (f: Fixture, played?: string) =>
@@ -43,6 +44,24 @@ describe('checkBoard', () => {
   it('closes a board that starts at the lead when the text tells more', () => {
     const f = byKey('SET1_8')
     expect(checkBoard(boardOf(f), sol(f))).not.toEqual([])
+  })
+
+  it.each([
+    ['26/12_SET1_7', 'SQ'],
+    ['26/12_SET1_8', 'C8'],
+    ['26/12_SET2_2', 'DT'],
+    ['26/12_SET2_3', 'H2'],
+  ])('closes %s when a card the text names (%s) is hidden', (key, card) => {
+    const f = longer.find((x) => x.key === key)! as Fixture
+    expect(checkBoard(boardOf(f, f.played), sol(f))).toEqual([])
+    expect(checkBoard(boardOf(f, f.played.replace(card, card[0] + 'x')), sol(f))).not.toEqual([])
+  })
+
+  it('names a card of the text that nobody played', () => {
+    const cards = ['CA', 'C8', 'C5', 'C2']
+    const text = 'On the ace of clubs West plays the eight and East the two. What now? The king is bare.'
+    expect(missingCard(text, cards)).toBeUndefined()
+    expect(missingCard(text, ['CA', 'C7', 'C5', 'C2'])).toBe('the eight')
   })
 
   it('trusts a position set by a person, but not the wrong seat to play', () => {
