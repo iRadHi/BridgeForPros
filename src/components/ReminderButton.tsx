@@ -1,3 +1,4 @@
+import Icon from './Icon'
 import type { MouseEvent } from 'react'
 
 /** Calendar file: event on the due date at 14:30 (phone's local time), alerts then and two days before. */
@@ -40,7 +41,7 @@ export default function ReminderButton({ id, title, due }: { id: string; title: 
   }
   return (
     <button type="button" className="reminder-btn" onClick={save} title="צור תזכורת ביומן">
-      📅 צור תזכורת
+      <Icon name="calendar" size={18} /> צור תזכורת
     </button>
   )
 }

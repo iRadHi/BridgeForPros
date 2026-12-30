@@ -67,7 +67,7 @@ export default function CoachHome() {
       {error && <p className="error">{error}</p>}
 
       {rows.length === 0 ? (
-        <p className="empty">♠ עוד לא נוצרו שיעורי בית ♠</p>
+        <p className="empty">עוד לא נוצרו שיעורי בית</p>
       ) : (
         <div className="table-card">
           <table className="data">
@@ -94,7 +94,7 @@ export default function CoachHome() {
                       {hwFixes.length > 0 && (
                         <div>
                           <Link className="fix-flag" to={`/hw/${hw.id}/edit`}>
-                            🛠 {names} {hwFixes.some((f) => f.after) ? 'תיקן/ה' : 'דיווח/ה על'}{' '}
+                            {names} {hwFixes.some((f) => f.after) ? 'תיקן/ה' : 'דיווח/ה על'}{' '}
                             {hwFixes.length === 1 ? 'בורד' : `${hwFixes.length} בורדים`} – לבדיקה
                           </Link>
                         </div>

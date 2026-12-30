@@ -147,11 +147,11 @@ export default function GradePlayer() {
           </div>
           <p className="muted small">
             {completions.get(t.id)?.done
-              ? `✅ סימן ביצוע ${fmtDateTime(completions.get(t.id)!.done_at)}`
+              ? `סימן ביצוע ${fmtDateTime(completions.get(t.id)!.done_at)}`
               : '⬜ לא סימן ביצוע'}
             {completions.get(t.id)?.note && ` – ${completions.get(t.id)!.note}`}
             {completions.get(t.id)?.solutions_viewed_at &&
-              ` · 👁 צפה בפתרונות ${fmtDateTime(completions.get(t.id)!.solutions_viewed_at)}`}
+              ` · צפה בפתרונות ${fmtDateTime(completions.get(t.id)!.solutions_viewed_at)}`}
           </p>
           {t.target_count && win && (
             <DayStrip

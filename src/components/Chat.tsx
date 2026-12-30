@@ -1,3 +1,4 @@
+import Icon from './Icon'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { EDIT_WINDOW_MS, displayName, useChat, type ChatMessage, type Contact } from '../lib/chat'
@@ -29,7 +30,7 @@ const snippet = (body: string, n = 80) => {
   return t.length > n ? t.slice(0, n) + '…' : t
 }
 
-const DELETED = '🚫 הודעה נמחקה'
+const DELETED = 'הודעה נמחקה'
 const preview = (m: ChatMessage, n = 80) => (m.deleted_at ? DELETED : snippet(m.body, n))
 
 /** Suits in their colors (red hearts and diamonds). */
@@ -84,9 +85,7 @@ export function ChatButton() {
       aria-label={n ? `צ'אט – ${n} הודעות שלא נקראו` : "צ'אט"}
       onClick={() => (chat.panel ? chat.closePanel() : chat.openPanel())}
     >
-      <span className="chat-btn-icon" aria-hidden>
-        💬
-      </span>
+      <Icon name="chat" />
       <span className="chat-btn-label">צ'אט</span>
       {n > 0 && <span className="chat-badge">{n > 99 ? '99+' : n}</span>}
     </button>
@@ -113,7 +112,7 @@ export function ChatToast() {
   return (
     <div className="chat-toast" role="alert">
       <div className="chat-toast-text">
-        <strong>💬 הודעה חדשה מאת {chat.nameOf(from)}</strong>
+        <strong>הודעה חדשה מאת {chat.nameOf(from)}</strong>
         <span>{snippet(body, 120)}</span>
       </div>
       <div className="row">
@@ -169,7 +168,7 @@ function Lists() {
   return (
     <>
       <div className="chat-head">
-        <h3>💬 צ'אט</h3>
+        <h3>צ'אט</h3>
         <button type="button" className="icon-btn" aria-label="סגור" onClick={chat.closePanel}>
           ✕
         </button>
@@ -181,7 +180,7 @@ function Lists() {
           <span className="muted small-text">{chat.me.status_text || 'הוסיפו שורת סטטוס…'}</span>
         </span>
         <span className={chat.me.invisible ? 'chat-vis off' : 'chat-vis'}>
-          {chat.me.invisible ? '🙈 בלתי נראה' : '👁 נראה'}
+          {chat.me.invisible ? 'בלתי נראה' : 'נראה'}
         </span>
       </button>
       <div className="chat-tabs" role="tablist">
@@ -196,7 +195,7 @@ function Lists() {
           הודעות {chat.unread > 0 && <span className="chat-badge inline">{chat.unread}</span>}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
-          ⚙ סטטוס
+          סטטוס
         </button>
       </div>
       <div className="chat-scroll">
@@ -355,14 +354,14 @@ function Settings({ onDone }: { onDone: () => void }) {
         <label className="chat-radio">
           <input type="radio" checked={!invisible} onChange={() => setInvisible(false)} />
           <span>
-            <strong>👁 נראה</strong>
+            <strong>נראה</strong>
             <span className="muted small-text">כולם רואים כשאני מחובר/ת.</span>
           </span>
         </label>
         <label className="chat-radio">
           <input type="radio" checked={invisible} onChange={() => setInvisible(true)} />
           <span>
-            <strong>🙈 בלתי נראה</strong>
+            <strong>בלתי נראה</strong>
             <span className="muted small-text">אופיע כלא מחובר/ת. עדיין אפשר לשלוח ולקבל הודעות.</span>
           </span>
         </label>
@@ -399,7 +398,7 @@ function PushRow() {
   }
 
   let body: ReactNode
-  if (on) body = <span className="muted small-text">🔔 פעילות במכשיר הזה. אפשר לכבות בעמוד הפרופיל.</span>
+  if (on) body = <span className="muted small-text">פעילות במכשיר הזה. אפשר לכבות בעמוד הפרופיל.</span>
   else if (needsHomeScreen())
     body = (
       <span className="muted small-text">
@@ -411,7 +410,7 @@ function PushRow() {
   else
     body = (
       <button type="button" className="secondary small" disabled={busy || on === null} onClick={enable}>
-        {busy ? 'רגע…' : '🔔 הפעלת התראות'}
+        {busy ? 'רגע…' : 'הפעלת התראות'}
       </button>
     )
 
@@ -593,7 +592,7 @@ function Thread({ other, day }: { other: string; day?: string }) {
         {!msgs.length && (
           <p className="muted chat-empty">
             {on ? 'מחובר/ת עכשיו – ' : 'לא מחובר/ת כרגע – ההודעה תחכה בתיבת ההודעות. '}
-            כתבו הודעה ראשונה 👋
+            כתבו הודעה ראשונה
           </p>
         )}
         {msgs.map((m, i) => {
@@ -659,7 +658,7 @@ function Thread({ other, day }: { other: string; day?: string }) {
                   <div className="chat-actions">
                     <span className="chat-confirm">למחוק את ההודעה?</span>
                     <button type="button" className="danger small" onClick={() => del(m)}>
-                      🗑 מחיקה
+                      מחיקה
                     </button>
                     <button type="button" className="secondary small" onClick={() => setConfirmDel(null)}>
                       ביטול
@@ -674,10 +673,10 @@ function Thread({ other, day }: { other: string; day?: string }) {
                     {editable && (
                       <>
                         <button type="button" className="secondary small" onClick={() => startEdit(m)}>
-                          ✏️ עריכה
+                          עריכה
                         </button>
                         <button type="button" className="secondary small" onClick={() => setConfirmDel(m.id)}>
-                          🗑 מחיקה
+                          מחיקה
                         </button>
                       </>
                     )}
@@ -689,7 +688,7 @@ function Thread({ other, day }: { other: string; day?: string }) {
                         setSelected(null)
                       }}
                     >
-                      📋 העתק
+                      העתק
                     </button>
                   </div>
                 )}
@@ -705,7 +704,7 @@ function Thread({ other, day }: { other: string; day?: string }) {
         {editing && (
           <div className="chat-reply-bar">
             <div>
-              <strong>✏️ עריכת הודעה</strong>
+              <strong>עריכת הודעה</strong>
               <span>{snippet(editing.body, 90)}</span>
             </div>
             <button type="button" className="icon-btn" aria-label="ביטול עריכה" onClick={cancelEdit}>
@@ -750,7 +749,7 @@ function Thread({ other, day }: { other: string; day?: string }) {
             aria-label="אמוג'י"
             onClick={() => setEmoji(!emoji)}
           >
-            😊
+            <Icon name="smile" />
           </button>
           <button type="button" className={fmt ? 'chat-tool on' : 'chat-tool'} aria-label="עיצוב טקסט" onClick={() => setFmt(!fmt)}>
             Aa

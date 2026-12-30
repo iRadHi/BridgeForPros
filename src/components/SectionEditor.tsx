@@ -152,7 +152,7 @@ export default function SectionEditor(p: Props) {
   return (
     <div className="card section">
       <div className="row spread">
-        <span className="kind">{isSet ? '♠ סט שאלות' : '♦ מטלה'}</span>
+        <span className="kind">{isSet ? 'סט שאלות' : 'מטלה'}</span>
         <span className="row">
           <button
             className="small"
@@ -228,7 +228,7 @@ export default function SectionEditor(p: Props) {
           </h4>
           {closed.length > 0 && (
             <div className="board-closed row">
-              <strong>🔒 בורדים שממתינים לתיקון (השחקנים לא יכולים לשחק בהם):</strong>
+              <strong>בורדים שממתינים לתיקון (השחקנים לא יכולים לשחק בהם):</strong>
               {closed.map((q) => (
                 <button key={q.id} type="button" className="secondary small" onClick={() => setOpenId(q.id)}>
                   שאלה {p.questions.indexOf(q) + 1}
@@ -266,10 +266,10 @@ export default function SectionEditor(p: Props) {
                 {p.questions.filter((q) => fullDealOf(q, p.solutions.get(q.id))).length}/{p.questions.length}
               </span>
               <button className="secondary small" disabled={p.disabled} onClick={convertSet}>
-                🔎 המר שאלות לטקסט
+                המר שאלות לטקסט
               </button>
               <button className="secondary small" disabled={p.disabled} onClick={convertSolutions}>
-                🔎 המר פתרונות (חלוקה מלאה)
+                המר פתרונות (חלוקה מלאה)
               </button>
               <label className="button secondary small">
                 ייבוא פתרונות מ-Word
@@ -306,7 +306,7 @@ export default function SectionEditor(p: Props) {
             </p>
             <div className="row center-row">
               <label className="button">
-                📷 בחר תמונות
+                בחר תמונות
                 <input
                   type="file"
                   accept="image/*"
@@ -320,7 +320,7 @@ export default function SectionEditor(p: Props) {
                 />
               </label>
               <button className="secondary" disabled={p.disabled} onClick={pasteFromClipboard}>
-                📋 הדבק
+                הדבק
               </button>
               <label className="button secondary">
                 ייבוא מ-Word
@@ -407,13 +407,13 @@ function QuestionTile({
         )}
         {q.image_paths.length > 1 && <span className="q-more">+{q.image_paths.length - 1}</span>}
         {q.board?.issues?.length ? (
-          <span className="q-board closed">🔒 לתיקון</span>
+          <span className="q-board closed">לתיקון</span>
         ) : reported ? (
-          <span className="q-board player">{q.board?.source === 'player' ? '🛠 שחקן תיקן' : '⚠ דיווח שחקן'}</span>
+          <span className="q-board player">{q.board?.source === 'player' ? 'שחקן תיקן' : 'דיווח שחקן'}</span>
         ) : (
           q.board && (
             <span className={q.board.source === 'ocr' ? 'q-board ocr' : 'q-board ok'}>
-              {q.board.source === 'ocr' ? '⚠ טקסט' : '✓ טקסט'}
+              {q.board.source === 'ocr' ? 'טקסט' : '✓ טקסט'}
             </span>
           )
         )}
@@ -488,7 +488,7 @@ function QuestionSheet(p: {
       <h4 className="sub">השאלה כטקסט (הכנה למשחק הבורד)</h4>
       {!!p.q.board?.issues?.length && (
         <div className="board-closed">
-          <strong>🔒 הבורד סגור למשחק אצל השחקנים</strong>
+          <strong>הבורד סגור למשחק אצל השחקנים</strong>
           <ul>
             {p.q.board.issues.map((x) => (
               <li key={x}>{x}</li>
@@ -529,7 +529,7 @@ function QuestionSheet(p: {
         <ul className="board-fixes">
           {p.fixes.map((f) => (
             <li key={f.id}>
-              {f.after ? '🛠' : '⚠'} <strong>{playerName(f)}</strong> {f.after ? 'תיקן/ה את הבורד' : 'דיווח/ה על בעיה בבורד'} ·{' '}
+              <strong>{playerName(f)}</strong> {f.after ? 'תיקן/ה את הבורד' : 'דיווח/ה על בעיה בבורד'} ·{' '}
               {fmtDateTime(f.created_at)}
               {f.note && <div className="pre">„{f.note}”</div>}
             </li>
@@ -556,7 +556,7 @@ function QuestionSheet(p: {
       ) : (
         <div className="row">
           <button type="button" disabled={p.disabled || !p.q.image_paths.length} onClick={() => p.onConvert(p.q)}>
-            🔎 המר מהתמונה
+            המר מהתמונה
           </button>
           <button type="button" className="secondary" disabled={p.disabled} onClick={() => setManual(true)}>
             הזנה ידנית
@@ -654,7 +654,7 @@ function SolutionDeal(p: {
                 (full.byPlace ? ' בפתרון אין שושנת רוחות – הידיים שובצו לפי מיקומן בתמונה. בדקו:' : '')
               : '✓ תואם לשאלה.'
             : seats.length
-              ? '⚠ לא תואם לידיים שבשאלה או שחסרות ידיים – בדקו ותקנו.'
+              ? 'לא תואם לידיים שבשאלה או שחסרות ידיים – בדקו ותקנו.'
               : ''}
         </p>
       )}
@@ -689,11 +689,11 @@ function SolutionDeal(p: {
       )}
       <div className="row">
         <button type="button" className="secondary small" disabled={p.disabled} onClick={p.onConvert}>
-          🔎 {b ? 'זהה מחדש' : 'המר'} מתמונות הפתרון
+          {b ? 'זהה מחדש' : 'המר'} מתמונות הפתרון
         </button>
         {b && (
           <button type="button" className="secondary small" onClick={() => setEdit(!edit)}>
-            {edit ? 'סגור עריכה' : '✏ תקן ידיים'}
+            {edit ? 'סגור עריכה' : 'תקן ידיים'}
           </button>
         )}
       </div>

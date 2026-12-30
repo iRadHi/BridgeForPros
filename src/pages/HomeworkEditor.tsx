@@ -692,13 +692,13 @@ export default function HomeworkEditor() {
             </button>
           )}
         </div>
-        {pushNote && <p className="muted small">🔔 {pushNote}</p>}
+        {pushNote && <p className="muted small">{pushNote}</p>}
       </div>
 
       {id && (
         <>
           <h3>סעיפים</h3>
-          {tasks.length === 0 && <p className="empty">♣ הוסף סעיף ראשון – סט שאלות או מטלה ♣</p>}
+          {tasks.length === 0 && <p className="empty">הוסף סעיף ראשון – סט שאלות או מטלה</p>}
           {tasks.map((t, i) => (
             <SectionEditor
               key={t.id}

@@ -103,7 +103,7 @@ export function auctionLimits(dealer: Seat, calls: string[]): Partial<Record<Sea
       opener = s
       opening = c
       if (c === '1N') shows(s, 15, 17, 'balanced')
-      else if (c === '2N') shows(s, 20, 21, 'balanced')
+      else if (c === '2N') shows(s, 20, 22, 'balanced')
       else if (c === '2C') points(s, 22, 37)
       else if (level === 1) shows(s, 10, 21, strain, 'HS'.includes(strain) ? 5 : 3)
       else if (level === 2) shows(s, 5, 11, strain, 6)
@@ -124,7 +124,12 @@ export function auctionLimits(dealer: Seat, calls: string[]): Partial<Record<Sea
     }
 
     if (partner(s) === opener) {
-      // Responder.
+      // Responder. Over 1♥/1♠ undisturbed: Bergen (3♣/3♦) and splinters show four trumps, not the suit bid.
+      if (/^1[HS]$/.test(opening) && !mine.length && calls[i - 1] === 'P' && strain !== opening[1] && (c === '3C' || c === '3D' || c === '3S' || (level === 4 && c !== '4S'))) {
+        length(s, opening[1], 4)
+        if (c !== '3C' && c !== '3D') lim(s).max[SUIT.indexOf(strain)] = 1
+        return
+      }
       if (strain === 'N') {
         if (c === '1N' && !mine.length) points(s, 5, 11)
       } else if (partnerHas) length(s, strain, 'HS'.includes(strain) ? 3 : 4)
@@ -136,6 +141,11 @@ export function auctionLimits(dealer: Seat, calls: string[]): Partial<Record<Sea
     // The opponents of the opener.
     const partnerBids = bidBy(partner(s))
     if (!mine.length && !partnerBids.length) {
+      // Multi-Landy over 1NT: 2♣ both majors, 2♦ one long major, 2♥/2♠ five.
+      if (opening === '1N' && (c === '2C' || c === '2D')) {
+        if (c === '2C') (length(s, 'S', 4), length(s, 'H', 4))
+        return
+      }
       if (c === '1N') shows(s, 15, 18, 'balanced')
       else if (strain !== 'N') shows(s, level >= 3 ? 5 : 7, 17, strain, level >= 3 ? 6 : 5)
     } else if (strain !== 'N') length(s, strain, partnerHas ? 3 : 4)

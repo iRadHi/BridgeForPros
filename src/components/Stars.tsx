@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { scoreOf } from '../lib/api'
 import { Snd } from '../lib/sound'
 
-const STAR = import.meta.env.BASE_URL + 'star.png'
-const EMPTY = import.meta.env.BASE_URL + 'star_empty.png'
 const STEP = 300 // ms between stars popping in
 
+const StarShape = ({ cls }: { cls?: string }) => (
+  <svg className={cls} viewBox="0 0 24 24" aria-hidden>
+    <path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9Z" />
+  </svg>
+)
+
 /**
- * 5-star rating in half steps (star art from the Lenny numbers game).
+ * 5-star rating in half steps.
  * Shows "דורגו x/y" until every question is graded.
  * celebrate: when the rating is completed or changes in front of the player, the stars pop in one by one
  * with a rising chime and a little fanfare (not on page load).
@@ -69,8 +73,8 @@ export default function Stars({
             className={run && fill !== 'empty' ? 'star pop' : 'star'}
             style={run ? { animationDelay: `${250 + (i - 1) * STEP}ms` } : undefined}
           >
-            <img src={EMPTY} alt="" />
-            {fill !== 'empty' && <img className={fill === 'half' ? 'fill half' : 'fill'} src={STAR} alt="" />}
+            <StarShape />
+            {fill !== 'empty' && <StarShape cls={fill === 'half' ? 'fill half' : 'fill'} />}
           </span>
         )
       })}

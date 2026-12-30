@@ -1,13 +1,12 @@
 /**
  * Lead conventions, as the group plays them, for a defender leading a suit the defence hasn't led yet:
  * - a singleton; the top of a doubleton;
- * - A from AK;
- * - the top of touching honors (KQ, QJ, JT, T9) – but against NT, from four or more cards with just
- *   two touching honors (KQxx, QJxxx) the fourth best; JTxx leads the J, and a three-card or broken
- *   sequence (KQJ, KQT) the top;
+ * - the top of touching honors (AK, KQ, QJ, JT, T9) – but against NT, from four or more cards, only with
+ *   a third one next to them or a step away (AKJ, KQT, QJ9, JT8, T97); two alone (AKxx, JTxx) lead low;
  * - an interior sequence: the middle card (Q from AQJ, J from KJT / AJT, T from KT9 / QT9 / AT9);
  * - with an honor (A K Q J): the fourth best (from three cards: the lowest);
- * - without one: the second best.
+ * - without one: the second best, but the 9 from the top against NT;
+ * - after the opening lead a new suit goes by attitude: the lowest from an honor, the highest without.
  *
  * The bot leads this way when it costs (almost) nothing, and reads the defenders' leads the same way:
  * deals where the lead fits the holding are sampled more often (so the rule of 11 and "a K lead shows the Q"
@@ -22,15 +21,17 @@ const touching = (a: string, b: string) => RANK_ORDER(b) - RANK_ORDER(a) === 1
 const isHonor = (c: string, ranks = 'AKQJT') => ranks.includes(c[1])
 
 /** The card the conventions lead from this holding (cards of one suit). */
-export function conventionalLead(holding: string[], nt = false): string {
+export function conventionalLead(holding: string[], nt = false, later = false): string {
   const c = [...holding].sort((a, z) => RANK_ORDER(a) - RANK_ORDER(z))
   if (c.length <= 2) return c[0]
-  if (c[0][1] === 'A' && c[1][1] === 'K') return c[0]
   const sequence = RANK_ORDER(c[2]) - RANK_ORDER(c[1]) <= 2
-  const twoHonors = nt && c.length >= 4 && isHonor(c[0], 'KQ') && !sequence
+  const twoHonors = nt && c.length >= 4 && isHonor(c[0]) && !sequence
   if (isHonor(c[0]) && touching(c[0], c[1]) && !twoHonors) return c[0]
   if (isHonor(c[0]) && 'QJT'.includes(c[1][1]) && touching(c[1], c[2])) return c[1]
-  if (c.some((x) => isHonor(x, 'AKQJ'))) return c.length >= 4 ? c[3] : c[2]
+  const honor = c.some((x) => isHonor(x, 'AKQJ'))
+  if (later) return honor ? c[c.length - 1] : c[0]
+  if (honor) return c.length >= 4 ? c[3] : c[2]
+  if (nt && c[0][1] === '9') return c[0]
   return c[1]
 }
 
@@ -65,7 +66,7 @@ export function readLeads(st: PlayState, declarer: Seat, contract: string, reade
       return {
         seat: l.seat,
         unless: 0.55,
-        ok: (dealt: string[]) => conventionalLead(dealt.filter((c) => c[0] === suit && !before.has(c)), nt) === l.card,
+        ok: (dealt: string[]) => conventionalLead(dealt.filter((c) => c[0] === suit && !before.has(c)), nt, l.trick > 0) === l.card,
       }
     })
 }

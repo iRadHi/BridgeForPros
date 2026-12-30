@@ -81,7 +81,7 @@ export default function Submissions() {
           עדכון השיעור
         </Link>
       </div>
-      {players.length === 0 && <p className="empty">♣ לא שויכו שחקנים לשיעור ♣</p>}
+      {players.length === 0 && <p className="empty">לא שויכו שחקנים לשיעור</p>}
 
       {players.map((p) => {
         const sub = submissions.find((s) => s.player_id === p.id)

@@ -14,6 +14,7 @@ import {
   type Grade,
   scoreOf,
   type Completion,
+  fmtDate,
   fmtDateTime,
   type Homework,
   type Question,
@@ -347,7 +348,7 @@ export default function PlayerHomework() {
       <h2>{hw.title}</h2>
       <p className="muted">
         {statusOf(submission)}
-        {hw.due_date && ` · להגשה עד ${hw.due_date}`}{' '}
+        {hw.due_date && ` · להגשה עד ${fmtDate(hw.due_date)}`}{' '}
         {!submission?.submitted_at && <ReminderButton id={hw.id} title={hw.title} due={hw.due_date} />}
       </p>
       {hwScore.graded > 0 && (
@@ -389,12 +390,12 @@ export default function PlayerHomework() {
                       ? `צ׳אלנג׳ יומי · ${days.get(t.id)?.size ?? 0}/${t.target_count} ימים`
                       : 'מטלה'}
                   {done ? ' · בוצע' : ''}
-                  {isLocked ? ' · 👁 פתרונות' : ''}
+                  {isLocked ? ' · פתרונות' : ''}
                 </span>
                 {t.kind === 'question_set' && (isLocked || setScore.graded > 0) && <Stars score={setScore} celebrate />}
               </span>
               <span className="acc-chev" aria-hidden>
-                ‹
+                ›
               </span>
             </button>
             {isOpen && (
@@ -451,7 +452,7 @@ export default function PlayerHomework() {
                               disabled={busy || !(drafts.get(q.id) ?? '').trim()}
                               onClick={() => revealQuestion(q)}
                             >
-                              👁 הצג פתרון
+                              הצג פתרון
                             </button>
                             {!(drafts.get(q.id) ?? '').trim() && (
                               <span className="muted small"> כתבו תשובה כדי לראות את הפתרון</span>
@@ -512,7 +513,7 @@ export default function PlayerHomework() {
                   <div className="reveal-box">
                     {done ? (
                       <button className="gold" disabled={busy} onClick={() => revealSolutions(t)}>
-                        👁 הצג פתרונות
+                        הצג פתרונות
                       </button>
                     ) : (
                       <span className="muted small">סמן "ביצעתי" כדי לראות את הפתרונות</span>

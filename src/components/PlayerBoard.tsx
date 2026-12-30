@@ -72,7 +72,7 @@ export default function PlayerBoard({
   return (
     <>
       {board.issues?.length ? (
-        <p className="muted small">🔒 הבורד עוד לא מוכן למשחק – המאמן בודק אותו. אפשר לענות על השאלה לפי התמונה.</p>
+        <p className="muted small">הבורד עוד לא מוכן למשחק – המאמן בודק אותו. אפשר לענות על השאלה לפי התמונה.</p>
       ) : (
         <button type="button" className="gold small play-btn" onClick={play}>
           ▶ שחק את הבורד
@@ -101,7 +101,7 @@ export default function PlayerBoard({
 
         {step === 'view' && (
           <button type="button" className="secondary small" onClick={() => setStep('compare')}>
-            ⚠ יש בעיה בבורד
+            יש בעיה בבורד
           </button>
         )}
 
@@ -119,7 +119,7 @@ export default function PlayerBoard({
             </label>
             <div className="row">
               <button type="button" onClick={() => setStep('fix')}>
-                🛠 תקן את הבורד
+                תקן את הבורד
               </button>
               <button type="button" className="secondary" disabled={busy} onClick={() => send(null)}>
                 שלח דיווח בלי לתקן
@@ -162,7 +162,7 @@ export default function PlayerBoard({
                 setStep('compare')
               }}
             >
-              🛠 מצאתי עוד בעיה – תקן שוב
+              מצאתי עוד בעיה – תקן שוב
             </button>
           </>
         )}

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -14,13 +13,15 @@ import Submissions from './pages/Submissions'
 import Dashboard from './pages/Dashboard'
 import Profile from './pages/Profile'
 import AdminLogins from './pages/AdminLogins'
+import Matches, { MatchBadge } from './pages/Matches'
+import MatchPage from './pages/Match'
+import MatchTablePage, { OpenTable } from './pages/MatchTable'
 import ChangePasswordForm from './components/ChangePasswordForm'
 import PushPrompt from './components/PushPrompt'
 import UpdateBanner from './components/UpdateBanner'
-import Modal from './components/Modal'
+import Icon from './components/Icon'
 import { ChatButton, ChatLink, ChatPanel, ChatToast } from './components/Chat'
 import { ChatProvider } from './lib/chat'
-import { isIOS, isInstalled, promptInstall } from './lib/install'
 
 /** A password lasts 6 months; null = initial / admin-set password, change now. */
 const passwordExpired = (changedAt: string | null) => {
@@ -34,8 +35,6 @@ const roleLabel = { admin: 'אדמין', coach: 'מאמן', player: 'שחקן' }
 
 function Shell() {
   const { loading, session, profile, signOut, reloadProfile, impersonator, stopImpersonating } = useAuth()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [installHelp, setInstallHelp] = useState(false)
 
   if (loading) return <div className="center">טוען…</div>
   if (!session) return <Login />
@@ -72,87 +71,59 @@ function Shell() {
         </div>
       )}
       <header className="topbar">
-        <span className="brand">
-          <span className="g">♠</span>
-          <span className="r">♥</span> <span dir="ltr">Bridge For Pros</span> <span className="r">♦</span>
-          <span className="g">♣</span>
+        <span className="brand" dir="ltr">
+          Bridge For Pros
         </span>
-        <ChatButton />
-        <button
-          className={menuOpen ? 'menu-btn open' : 'menu-btn'}
-          aria-label={menuOpen ? 'סגור תפריט' : 'פתח תפריט'}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          <i />
-          <i />
-          <i />
-        </button>
-        <div className={menuOpen ? 'drawer-backdrop open' : 'drawer-backdrop'} onClick={() => setMenuOpen(false)} />
-        <nav className={menuOpen ? 'open' : ''} onClick={() => setMenuOpen(false)}>
+        <nav>
           <NavLink to="/" end>
-            <span className="nav-suit">♣</span>לוח בקרה
+            <Icon name="home" />
+            לוח בקרה
           </NavLink>
-          <NavLink to="/hw" end>
-            <span className="nav-suit">♠</span>שיעורים
+          <NavLink to="/hw">
+            <Icon name="book" />
+            שיעורים
           </NavLink>
+          <NavLink to="/matches">
+            <Icon name="cards" />
+            מאצ'ים
+            <MatchBadge />
+          </NavLink>
+          <ChatButton />
           {profile.role === 'admin' && (
-            <NavLink to="/users">
-              <span className="nav-suit r">♥</span>משתמשים
+            <NavLink to="/users" className="hide-sm">
+              משתמשים
             </NavLink>
           )}
           {profile.role === 'admin' && (
-            <NavLink to="/logins">
-              <span className="nav-suit">♣</span>התחברויות
+            <NavLink to="/logins" className="hide-sm">
+              התחברויות
             </NavLink>
-          )}
-          {!isInstalled() && (
-            <a
-              href="#"
-              onClick={async (e) => {
-                e.preventDefault()
-                if (!(await promptInstall())) setInstallHelp(true)
-              }}
-            >
-              <span className="nav-suit">♠</span>התקנת האפליקציה
-            </a>
           )}
           <NavLink to="/profile">
-            <span className="nav-suit r">♦</span>פרופיל
+            <Icon name="solo" />
+            פרופיל
           </NavLink>
-          <span className="user">
-            {profile.full_name || profile.username} · {roleLabel[profile.role]}
-            <button className="link" onClick={signOut}>
-              יציאה
-            </button>
-          </span>
         </nav>
+        <span className="user">
+          <span className="hide-sm">
+            {profile.full_name || profile.username} · {roleLabel[profile.role]}
+          </span>
+          <button className="link" onClick={signOut}>
+            יציאה
+          </button>
+        </span>
       </header>
       <ChatPanel />
       <ChatToast />
       {profile.role !== 'admin' && !impersonator && <PushPrompt />}
-      {installHelp && (
-        <Modal title="התקנת האפליקציה" onClose={() => setInstallHelp(false)}>
-          {isIOS() ? (
-            <ol>
-              <li>פתחו את האתר ב-Safari.</li>
-              <li>לחצו על כפתור השיתוף (ריבוע עם חץ למעלה) בתחתית המסך.</li>
-              <li>גללו ובחרו "הוספה למסך הבית", ואז "הוסף".</li>
-            </ol>
-          ) : (
-            <ol>
-              <li>פתחו את האתר ב-Chrome.</li>
-              <li>לחצו על תפריט שלוש הנקודות (⋮) למעלה.</li>
-              <li>בחרו "התקנת אפליקציה" או "הוספה למסך הבית", ואז "התקן".</li>
-            </ol>
-          )}
-          <p className="muted small">אחרי ההתקנה יופיע אייקון Bridge For Pros במסך הבית, והאפליקציה תיפתח ממנו במסך מלא.</p>
-        </Modal>
-      )}
       <main>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/hw" element={staff ? <CoachHome /> : <PlayerHome />} />
+          <Route path="/matches" element={<Matches />} />
+          <Route path="/matches/table/:id" element={<MatchTablePage />} />
+          <Route path="/matches/:id" element={<MatchPage />} />
+          <Route path="/matches/:id/play/:n" element={<OpenTable />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/chat/:id" element={<ChatLink />} />
           {staff && <Route path="/hw/new" element={<HomeworkEditor />} />}

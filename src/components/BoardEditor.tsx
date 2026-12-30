@@ -215,14 +215,14 @@ export default function BoardEditor(p: {
           (!p.saved
             ? 'הזנה ידנית – מלאו ושמרו'
             : p.board.source === 'ocr'
-              ? '⚠ זוהה אוטומטית מהתמונה – בדקו מול התמונה, תקנו ושמרו'
+              ? 'זוהה אוטומטית מהתמונה – בדקו מול התמונה, תקנו ושמרו'
               : p.board.source === 'player'
-                ? '🛠 שחקן תיקן את הבורד – בדקו מול התמונה ושמרו'
+                ? 'שחקן תיקן את הבורד – בדקו מול התמונה ושמרו'
                 : '✓ נבדק ונשמר')}
       </p>
 
       <details className="format-help" open>
-        <summary>❓ איך כותבים בלי הסימנים ♠♥♦♣?</summary>
+        <summary>איך כותבים בלי הסימנים ♠♥♦♣?</summary>
         <ul>
           <li>
             סדרות באותיות אנגליות: <b dir="ltr">S</b> = ♠ ספייד · <b dir="ltr">H</b> = <span className="red">♥</span> הארט ·{' '}
@@ -330,7 +330,7 @@ export default function BoardEditor(p: {
         <input dir="ltr" value={d.played} placeholder="HQ H3 Hx H4" onChange={(e) => set({ played: e.target.value })} />
       </label>
       <button type="button" className="link small" onClick={readFromText}>
-        📖 קרא את הקלפים מטקסט השאלה
+        קרא את הקלפים מטקסט השאלה
       </button>
         </>
       )}

@@ -6,8 +6,8 @@
   "display": "standalone",
   "dir": "rtl",
   "lang": "he",
-  "background_color": "#11172a",
-  "theme_color": "#11172a",
+  "background_color": "#0c0e10",
+  "theme_color": "#0c0e10",
   "icons": [
     {
       "src": "icon-192.png",

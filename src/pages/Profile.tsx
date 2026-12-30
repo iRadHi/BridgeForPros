@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import InstallApp from '../components/InstallApp'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
@@ -86,6 +88,19 @@ export default function Profile() {
   return (
     <section className="narrow">
       <h2>הפרופיל שלי</h2>
+      <div className="row profile-links">
+        <InstallApp />
+        {p.role === 'admin' && !impersonator && (
+          <>
+            <Link className="button secondary show-sm" to="/users">
+              משתמשים
+            </Link>
+            <Link className="button secondary show-sm" to="/logins">
+              התחברויות
+            </Link>
+          </>
+        )}
+      </div>
 
       <form className="card" onSubmit={saveDetails}>
         <h3>פרטים</h3>
@@ -151,7 +166,7 @@ export default function Profile() {
             )}
             {push && (
               <button type="button" className="secondary" onClick={testPush} disabled={pushBusy}>
-                🔔 שלח התראת בדיקה
+                שלח התראת בדיקה
               </button>
             )}
             {pushMsg && <p className={pushMsg.ok ? 'flash' : 'error push-error'}>{pushMsg.text}</p>}

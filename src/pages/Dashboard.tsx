@@ -119,80 +119,131 @@ function PlayerDashboard({ me }: { me: Profile }) {
     .sort((a, b) => b.submissions[0].feedback_at!.localeCompare(a.submissions[0].feedback_at!))
   const late = open.filter((r) => r.due_date && daysLeft(r.due_date) < 0).length
 
+  const [next, ...later] = open
+  // Rated lessons, oldest first.
+  const rated = [...waiting, ...checked]
+    .filter((r) => hwScore(r).complete && r.due_date)
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!))
+    .slice(-8)
+    .map((r) => ({ label: fmtDate(r.due_date).replace(/[./]\d{4}$/, ''), value: hwScore(r).stars, title: r.title }))
+
   return (
-    <section>
-      <h2 className="dash-title">שלום {me.full_name || me.username} 👋</h2>
-      <div className="tiles">
-        <Tile n={open.length} label="פתוחים לביצוע" tone="t-gold" />
+    <section className="dash">
+      <h2 className="sr-only">לוח בקרה</h2>
+      <div className="panel next">
+        <h3>השיעור הבא</h3>
+        {next ? (
+          <>
+            <Link to={`/hw/${next.id}`} className="next-title">
+              {next.title}
+            </Link>
+            <p>
+              {next.due_date && <DueTag due={next.due_date} />}
+              <span className="muted">
+                {progress(next)} מתוך {next.tasks.length} סעיפים בוצעו
+                {submitted(next) && ' · הוגש חלקית'}
+              </span>
+            </p>
+            <Bar value={progress(next)} total={next.tasks.length} />
+            <div className="row">
+              <Link to={`/hw/${next.id}`} className="button gold">
+                {progress(next) ? 'המשך השיעור' : 'התחלת השיעור'}
+              </Link>
+              <ReminderButton id={next.id} title={next.title} due={next.due_date} />
+            </div>
+          </>
+        ) : (
+          <p className="next-title">אין שיעורים פתוחים. כל הכבוד!</p>
+        )}
+      </div>
+      <div className="panel numbers">
+        <Tile n={open.length} label="פתוחים לביצוע" tone={open.length ? 't-gold' : ''} />
         <Tile n={late} label="באיחור" tone={late ? 't-red' : ''} />
         <Tile n={waiting.length} label="ממתינים לבדיקה" />
-        <Tile n={checked.length} label="נבדקו" tone="t-green" />
+        <Tile n={checked.length} label="נבדקו" />
       </div>
 
-      <h3 className="dash-sub">♠ לביצוע</h3>
-      {open.length === 0 ? (
-        <p className="empty">אין שיעורים פתוחים – כל הכבוד! 🎉</p>
-      ) : (
-        <div className="dash-list">
-          {open.map((r) => {
-            const total = r.tasks.length
-            const n = progress(r)
-            return (
-              <Link key={r.id} to={`/hw/${r.id}`} className="dash-item">
-                <div className="row spread">
-                  <strong>{r.title}</strong>
-                  <DueTag due={r.due_date} />
-                </div>
-                <div className="row progress-row">
-                  <Bar value={n} total={total} />
-                  <span className="muted small">
-                    {n}/{total} סעיפים בוצעו
-                    {submitted(r) && ' · הוגש חלקית'}
-                  </span>
-                  <ReminderButton id={r.id} title={r.title} due={r.due_date} />
-                </div>
-                {hwScore(r).graded > 0 && <Stars score={hwScore(r)} />}
-              </Link>
-            )
-          })}
-        </div>
-      )}
-
-      {waiting.length > 0 && (
-        <>
-          <h3 className="dash-sub">♦ הוגשו – ממתינים לבדיקה</h3>
-          <div className="dash-list">
-            {waiting.map((r) => (
-              <Link key={r.id} to={`/hw/${r.id}`} className="dash-item">
-                <div className="row spread">
-                  <strong>{r.title}</strong>
-                  <Stars score={hwScore(r)} />
-                </div>
+      <div className="dash-main">
+        {later.length > 0 && (
+          <div className="panel">
+            <h3>עוד לביצוע</h3>
+            {later.map((r) => (
+              <Link key={r.id} to={`/hw/${r.id}`} className="line">
+                <strong>{r.title}</strong>
+                <DueTag due={r.due_date} />
+                <span className="muted">
+                  {progress(r)}/{r.tasks.length}
+                </span>
               </Link>
             ))}
           </div>
-        </>
-      )}
-
-      {checked.length > 0 && (
-        <>
-          <h3 className="dash-sub">♥ משוב אחרון</h3>
-          <div className="dash-list">
-            {checked.slice(0, 5).map((r) => (
-              <Link key={r.id} to={`/hw/${r.id}`} className="dash-item">
-                <div className="row spread">
-                  <strong>{r.title}</strong>
-                  <span className={`status s-${statusOf(r.submissions[0])}`}>
-                    נבדק {fmtDate(r.submissions[0].feedback_at)}
-                  </span>
-                </div>
+        )}
+        {waiting.length > 0 && (
+          <div className="panel">
+            <h3>הוגשו, ממתינים לבדיקה</h3>
+            {waiting.map((r) => (
+              <Link key={r.id} to={`/hw/${r.id}`} className="line">
+                <strong>{r.title}</strong>
                 <Stars score={hwScore(r)} />
               </Link>
             ))}
           </div>
-        </>
+        )}
+        {checked.length > 0 && (
+          <div className="panel">
+            <h3>משוב אחרון</h3>
+            {checked.slice(0, 5).map((r) => (
+              <Link key={r.id} to={`/hw/${r.id}`} className="line">
+                <strong>{r.title}</strong>
+                <span className={`status s-${statusOf(r.submissions[0])}`}>
+                  נבדק {fmtDate(r.submissions[0].feedback_at)}
+                </span>
+                <Stars score={hwScore(r)} />
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+      {rated.length > 1 && (
+        <div className="panel">
+          <h3>הדירוג לאורך זמן</h3>
+          <RatingChart points={rated} />
+        </div>
       )}
     </section>
+  )
+}
+
+/** Stars per lesson, oldest on the right (as Hebrew reads). */
+function RatingChart({ points }: { points: { label: string; value: number; title: string }[] }) {
+  const low = Math.min(3, Math.floor(Math.min(...points.map((p) => p.value))))
+  const ticks = Array.from({ length: 6 - low }, (_, i) => low + i)
+  const x = (i: number) => 300 - (i * 270) / (points.length - 1)
+  const y = (v: number) => 16 + ((5 - v) / (5 - low)) * 112
+  return (
+    <svg className="rating-chart" viewBox="0 0 340 170" role="img" aria-label={points.map((p) => `${p.title}: ${p.value}`).join(', ')}>
+      {ticks.map((t) => (
+        <g key={t}>
+          <path d={`M16 ${y(t)}H316`} className="grid" />
+          <text x="332" y={y(t) + 4}>
+            {t}
+          </text>
+        </g>
+      ))}
+      <path d={'M' + points.map((p, i) => `${x(i)} ${y(p.value)}`).join('L')} className="trend" />
+      {points.map((p, i) => (
+        <g key={i}>
+          <title>{`${p.title}: ${p.value}`}</title>
+          <circle cx={x(i)} cy={y(p.value)} r="14" fill="transparent" />
+          <circle cx={x(i)} cy={y(p.value)} r="4.5" className="point" />
+          {(points.length < 7 || i % 2 === 0) && (
+            <text x={x(i)} y="160">
+              {p.label}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
   )
 }
 
@@ -265,14 +316,14 @@ function StaffDashboard({ me }: { me: Profile }) {
           + שיעור חדש
         </Link>
       </div>
-      <div className="tiles">
+      <div className="panel numbers wide">
         <Tile n={active.length} label="שיעורים פעילים" tone="t-gold" />
         <Tile n={toCheck.length} label="ממתינים לבדיקה" tone={toCheck.length ? 't-red' : ''} />
         <Tile n={players.length} label="שחקנים" tone="t-green" />
         {isAdmin ? <Tile n={coachCount} label="מאמנים" /> : <Tile n={drafts} label="טיוטות" />}
       </div>
 
-      <h3 className="dash-sub">♠ שיעורים פעילים</h3>
+      <h3 className="dash-sub">שיעורים פעילים</h3>
       {active.length === 0 ? (
         <p className="empty">אין שיעורים פעילים</p>
       ) : (
@@ -321,7 +372,7 @@ function StaffDashboard({ me }: { me: Profile }) {
         </div>
       )}
 
-      <h3 className="dash-sub">♥ שחקנים</h3>
+      <h3 className="dash-sub">שחקנים</h3>
       {playerStats.length === 0 ? (
         <p className="empty">אין שחקנים</p>
       ) : (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import Icon from './Icon'
 
 /** Centered dialog on desktop, bottom sheet on phones. */
 export default function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -27,7 +28,7 @@ export default function Modal({ title, onClose, children }: { title: string; onC
         <div className="sheet-head">
           <h3>{title}</h3>
           <button type="button" className="icon-btn" aria-label="סגור" onClick={onClose}>
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         {children}

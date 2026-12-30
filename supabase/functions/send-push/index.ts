@@ -3,6 +3,9 @@
 // body: { test: true } → a test notification to the caller's own devices only.
 // body: { chat_message_id } → a chat message, to the recipient's devices, unless they are looking at
 //   the app right now (chat_status.focused_until). Caller must be the sender; once per message.
+// body: { match_id } → "you are invited to a match", to those who haven't answered. Caller must have created it.
+// body: { table_id } → "your turn", in a match played in turns, to whoever the table waits for.
+//   Caller must sit at that table.
 // Sends once per homework (homeworks.push_sent_at). Dead subscriptions (404/410) are removed.
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (see .env.local), optional VAPID_SUBJECT.
 // Deploy:  npx supabase functions deploy send-push --project-ref <ref>
@@ -55,7 +58,7 @@ Deno.serve(async (req) => {
   const { data: caller } = await admin.auth.getUser(token)
   if (!caller.user) return json({ error: 'לא מחובר' }, 401)
 
-  const { homework_id, test, chat_message_id } = await req.json()
+  const { homework_id, test, chat_message_id, match_id, table_id } = await req.json()
 
   if (chat_message_id) {
     const { data: m } = await admin
@@ -95,6 +98,41 @@ Deno.serve(async (req) => {
       url: `#/chat/${m.sender_id}`,
       tag: `chat-${m.sender_id}`,
     })
+    return json(await sendAll(admin, subs ?? [], payload))
+  }
+
+  if (match_id || table_id) {
+    const { data: t } = table_id
+      ? await admin.from('match_tables').select('id, match_id, n, seats, covered, status, declarer, turn, claim, undo').eq('id', table_id).maybeSingle()
+      : { data: null }
+    const { data: m } = await admin.from('matches').select('id, created_by, title, mode').eq('id', t?.match_id ?? match_id).maybeSingle()
+    const me = caller.user.id
+    if (!m || (table_id ? !t || !Object.values(t.seats).includes(me) : m.created_by !== me)) return json({ error: 'אין הרשאה' }, 403)
+
+    let to: string[] = []
+    if (t) {
+      if (m.mode !== 'turns' || t.status === 'done') return json({ sent: 0 })
+      const order = ['N', 'E', 'S', 'W']
+      const across = (s: string) => order[(order.indexOf(s) + 2) % 4]
+      const asked = (t.claim ?? t.undo)?.seat
+      const seats = asked
+        ? order.filter((s) => s !== asked && s !== across(asked))
+        : [t.status === 'play' && t.turn === across(t.declarer) ? t.declarer : t.turn]
+      to = seats.filter((s) => !t.covered.includes(s)).map((s) => t.seats[s])
+    } else {
+      const { data: invited } = await admin.from('match_players').select('user_id').eq('match_id', m.id).eq('status', 'invited')
+      to = (invited ?? []).map((r) => r.user_id)
+    }
+    to = to.filter((id) => id && id !== me)
+    if (!to.length) return json({ sent: 0 })
+
+    const { data: from } = await admin.from('profiles').select('full_name, username').eq('id', me).single()
+    const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth').in('user_id', to)
+    const payload = JSON.stringify(
+      t
+        ? { title: '♠ תורכם במאץ׳', body: `${m.title} · בורד ${t.n}`, url: `#/matches/table/${t.id}`, tag: `table-${t.id}` }
+        : { title: '♠ הזמנה למאץ׳', body: `${from?.full_name || from?.username || ''}: ${m.title}`, url: `#/matches/${m.id}`, tag: `match-${m.id}` },
+    )
     return json(await sendAll(admin, subs ?? [], payload))
   }
 

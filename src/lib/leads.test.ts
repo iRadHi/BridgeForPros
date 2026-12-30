@@ -30,11 +30,15 @@ describe('conventionalLead', () => {
     ['KQ74', 'S4'], // two touching honors, four cards: fourth best
     ['KQ753', 'S5'], // five cards: fourth best
     ['QJ84', 'S4'],
-    ['JT74', 'SJ'], // J from JTxx
+    ['JT74', 'S4'], // the card: J promises JT9, JT8 or AJT
+    ['JT84', 'SJ'],
+    ['T974', 'ST'],
+    ['972', 'S9'], // top of nothing
     ['KQJ4', 'SK'], // a three-card sequence still leads the top
     ['KQT4', 'SK'], // a broken sequence too
     ['KQ7', 'SK'], // three cards: the top
-    ['AK74', 'SA'], // A from AK
+    ['AK74', 'S4'], // A promises AKQ or AKJ
+    ['AKJ4', 'SA'],
   ])('against NT: %s → %s', (h, want) => expect(conventionalLead(suit(h), true)).toBe(want))
 })
 
@@ -51,16 +55,21 @@ const deal: Deal = {
 }
 const dealt = (hand: string[]) => hand.flatMap((h, i) => [...h].map((r) => 'SHDC'[i] + r))
 
+it('a new suit later in the play goes by attitude', () => {
+  expect(conventionalLead(suit('K8642'), false, true)).toBe('S2')
+  expect(conventionalLead(suit('8642'), false, true)).toBe('S8')
+})
+
 describe('readLeads', () => {
   it('a lead says what the leader holds in the suit', () => {
-    // W leads ♥J against 3NT: from ♥JTxx or a sequence like ♥JT9x.
+    // W leads ♥J against 3NT: from a sequence like ♥JT9x.
     const st = replay(deal, '3N', 'S', ['HJ'])
     const clues = readLeads(st, 'S', '3N', 'S')
     expect(clues).toHaveLength(1)
     expect(clues[0].seat).toBe('W')
     expect(clues[0].ok(dealt(['865', 'JT95', 'T82', 'K76']))).toBe(true)
-    // Also from ♥JT75 – but not from ♥J752 (fourth best: the 2).
-    expect(clues[0].ok(dealt(deal.hands.W))).toBe(true)
+    // Not from ♥JT75 (fourth best: the 5) or ♥J752 (the 2).
+    expect(clues[0].ok(dealt(deal.hands.W))).toBe(false)
     expect(clues[0].ok(dealt(['865', 'J752', 'T82', 'K76']))).toBe(false)
   })
 

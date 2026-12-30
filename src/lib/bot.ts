@@ -227,12 +227,12 @@ export function topOfSequence(card: string, hand: string[], gone: Set<string>, s
  */
 const samplesFor = (st: PlayState) => (st.tricks.length < 3 ? 40 : st.tricks.length < 7 ? 56 : 80)
 
-/** The bot's card for the seat to move. */
-export async function botCard(st: PlayState, contract: string, declarer: Seat, board: Board): Promise<string> {
+/** The bot's card for the seat to move. `shown` = what the auction said, when the caller knows it better. */
+export async function botCard(st: PlayState, contract: string, declarer: Seat, board: Board, shown?: Partial<Record<Seat, HandLimits>>): Promise<string> {
   const legal = legalCards(st)
   if (legal.length === 1) return legal[0]
   const player = playerOf(st.turn, declarer)
-  const limits = board.dealer && board.auction.length ? auctionLimits(board.dealer, board.auction) : {}
+  const limits = shown ?? (board.dealer && board.auction.length ? auctionLimits(board.dealer, board.auction) : {})
   const clues = [...readSignals(st, declarer, contract, player), ...readLeads(st, declarer, contract, player), ...readPlays(st, declarer, contract, player)]
 
   // The side to move's goal, counted from the current trick on.
@@ -263,7 +263,7 @@ export async function botCard(st: PlayState, contract: string, declarer: Seat, b
   if (st.current.length) return signalCard(st, declarer, contract, st.left[st.turn], ties) ?? card
   // A defender leading a new suit: the conventional card of the suit chosen, if it costs (almost) nothing.
   if (!sameSide(st.turn, declarer) && isNewSuitLead(st, declarer, card[0])) {
-    const conv = conventionalLead(st.left[st.turn].filter((c) => c[0] === card[0]), contract[1] === 'N')
+    const conv = conventionalLead(st.left[st.turn].filter((c) => c[0] === card[0]), contract[1] === 'N', st.tricks.length > 0)
     if (closeEnough(results, conv, card, need)) return conv
   }
   const gone = new Set([...st.tricks.flatMap((t) => t.cards.map((p) => p.card))])

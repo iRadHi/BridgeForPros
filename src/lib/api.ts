@@ -89,7 +89,7 @@ export function scoreOf(questionIds: string[], answerOf: (qid: string) => Answer
   }
 }
 
-export const gradeLabel: Record<Grade, string> = { correct: '✅ נכון', partial: '🟡 חלקי', wrong: '❌ לא נכון' }
+export const gradeLabel: Record<Grade, string> = { correct: 'נכון', partial: 'חלקי', wrong: 'לא נכון' }
 
 export const BUCKET = 'question-images'
 export const imageUrl = (path: string) => supabase!.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
