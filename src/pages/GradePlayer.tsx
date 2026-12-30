@@ -6,6 +6,7 @@ import {
   fmtDateTime,
   gradeLabel,
   imageUrl,
+  isScored,
   loadChallengeWindow,
   loadHomework,
   loadSolutions,
@@ -25,6 +26,7 @@ import type { Profile } from '../lib/supabase'
 import SolutionView from '../components/SolutionView'
 import Stars from '../components/Stars'
 import DayStrip from '../components/DayStrip'
+import { BiddingAnswers } from '../components/BiddingTrainer'
 
 export default function GradePlayer() {
   const { id, playerId } = useParams()
@@ -106,7 +108,7 @@ export default function GradePlayer() {
   if (!hw || !player) return <p>{msg ?? 'טוען…'}</p>
 
   const graded = [...answers.values()].filter((a) => a.grade)
-  const setIds = new Set(tasks.filter((t) => t.kind === 'question_set').map((t) => t.id))
+  const setIds = new Set(tasks.filter(isScored).map((t) => t.id))
   // Coach grade wins; the player's self-grade counts where the coach hasn't graded.
   const hwScore = scoreOf(
     questions.filter((q) => setIds.has(q.task_id)).map((q) => q.id),
@@ -124,7 +126,7 @@ export default function GradePlayer() {
       <p className="muted">
         {statusOf(submission)}
         {submission?.submitted_at && ` · הוגש ${new Date(submission.submitted_at).toLocaleString('he-IL')}`}
-        {` · נבדקו ע"י המאמן ${graded.length}/${questions.length}`}
+        {` · נבדקו ע"י המאמן ${graded.length}/${questions.filter((q) => !q.bidding).length}`}
       </p>
       {hwScore.graded > 0 && (
         <div className="card hw-score">
@@ -136,7 +138,7 @@ export default function GradePlayer() {
         <div key={t.id} className="card">
           <div className="row spread">
             <h3>{t.title}</h3>
-            {t.kind === 'question_set' && (
+            {isScored(t) && (
               <Stars
                 score={scoreOf(
                   questions.filter((q) => q.task_id === t.id).map((q) => q.id),
@@ -160,6 +162,9 @@ export default function GradePlayer() {
               marked={new Set(days.filter((d) => d.task_id === t.id).map((d) => d.day))}
               target={t.target_count}
             />
+          )}
+          {t.kind === 'bidding' && (
+            <BiddingAnswers questions={questions.filter((q) => q.task_id === t.id)} answers={answers} solutions={solutions} />
           )}
           {t.kind === 'question_set' &&
             questions

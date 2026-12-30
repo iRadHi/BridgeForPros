@@ -6,6 +6,7 @@ import {
   db,
   gradeLabel,
   imageUrl,
+  isScored,
   loadChallengeWindow,
   loadHomework,
   loadSolutions,
@@ -28,6 +29,7 @@ import PlayerBoard from '../components/PlayerBoard'
 import Stars from '../components/Stars'
 import ReminderButton from '../components/ReminderButton'
 import DayStrip from '../components/DayStrip'
+import BiddingTrainer from '../components/BiddingTrainer'
 import { Snd } from '../lib/sound'
 import { withPlayText } from '../lib/play'
 
@@ -334,7 +336,7 @@ export default function PlayerHomework() {
 
   if (!hw) return <p>{msg ?? 'טוען…'}</p>
 
-  const setIds = new Set(tasks.filter((t) => t.kind === 'question_set').map((t) => t.id))
+  const setIds = new Set(tasks.filter(isScored).map((t) => t.id))
   const hwScore = scoreOf(
     questions.filter((q) => setIds.has(q.task_id)).map((q) => q.id),
     (qid) => answers.get(qid),
@@ -384,7 +386,7 @@ export default function PlayerHomework() {
               <span className="acc-title">
                 <strong>{t.title}</strong>
                 <span className="muted small">
-                  {t.kind === 'question_set'
+                  {isScored(t)
                     ? `${answered}/${qs.length} שאלות נענו`
                     : t.target_count
                       ? `צ׳אלנג׳ יומי · ${days.get(t.id)?.size ?? 0}/${t.target_count} ימים`
@@ -392,7 +394,7 @@ export default function PlayerHomework() {
                   {done ? ' · בוצע' : ''}
                   {isLocked ? ' · פתרונות' : ''}
                 </span>
-                {t.kind === 'question_set' && (isLocked || setScore.graded > 0) && <Stars score={setScore} celebrate />}
+                {isScored(t) && (isLocked || setScore.graded > 0) && <Stars score={setScore} celebrate />}
               </span>
               <span className="acc-chev" aria-hidden>
                 ›
@@ -405,6 +407,9 @@ export default function PlayerHomework() {
                   <a className="button secondary small" href={t.url} target="_blank" rel="noreferrer">
                     פתח קישור ↗
                   </a>
+                )}
+                {t.kind === 'bidding' && (
+                  <BiddingTrainer task={t} questions={qs} answers={answers} solutions={solutions} me={me} onAnswered={reload} />
                 )}
                 {t.kind === 'question_set' &&
                   qs.map((q, i) => {
@@ -502,13 +507,15 @@ export default function PlayerHomework() {
                     onToggle={(d) => toggleDay(t, d)}
                   />
                 )}
-                <DoneBox
-                  auto={!!t.target_count}
-                  c={completions.get(t.id)}
-                  locked={isLocked}
-                  onToggle={(done) => toggleDone(t.id, done)}
-                  onNote={(note) => setCompletion(t.id, { note })}
-                />
+                {t.kind !== 'bidding' && (
+                  <DoneBox
+                    auto={!!t.target_count}
+                    c={completions.get(t.id)}
+                    locked={isLocked}
+                    onToggle={(done) => toggleDone(t.id, done)}
+                    onNote={(note) => setCompletion(t.id, { note })}
+                  />
+                )}
                 {t.kind === 'question_set' && withSolutions.has(t.id) && !isLocked && !t.reveal_per_question && (
                   <div className="reveal-box">
                     {done ? (

@@ -23,6 +23,8 @@ import { checkBoard, withoutOtherExample } from '../lib/checkBoard'
 import { extractQuestions } from '../lib/docx'
 import type { Profile } from '../lib/supabase'
 import SectionEditor, { type NewImage } from '../components/SectionEditor'
+import BiddingSection from '../components/BiddingSection'
+import { bidIssues, parseBiddingFile, type BidQuestion } from '../lib/bidTraining'
 
 async function uploadImage(hwId: string, data: Blob, name: string, mime: string) {
   const path = `${hwId}/${crypto.randomUUID()}-${name.replace(/[^\w.-]/g, '_')}`
@@ -165,9 +167,9 @@ export default function HomeworkEditor() {
   const addSection = (kind: Task['kind']) =>
     run('מוסיף סעיף…', async () => {
       const sets = tasks.filter((t) => t.kind === 'question_set').length
-      const title = kind === 'question_set' ? `SET ${sets + 1}` : 'מטלה'
+      const title = kind === 'question_set' ? `SET ${sets + 1}` : kind === 'bidding' ? 'אימון הכרזות' : 'מטלה'
       const position = Math.max(-1, ...tasks.map((t) => t.position)) + 1
-      check(await db().from('tasks').insert({ homework_id: id, kind, title, position }))
+      check(await db().from('tasks').insert({ homework_id: id, kind, title, position, ...(kind === 'bidding' ? { reveal_per_question: false } : {}) }))
       await reload()
     })
 
@@ -275,6 +277,38 @@ export default function HomeworkEditor() {
       await reload()
     })
   }
+
+  /** Bidding training: the file's hands become the section's questions (instead of those already there). */
+  const importBidding = (t: Task, file: File) =>
+    run('קורא את הקובץ…', async () => {
+      const hands = parseBiddingFile(await file.text())
+      const old = questions.filter((q) => q.task_id === t.id)
+      if (old.length && !confirm(`להחליף את ${old.length} הידיים שבסעיף ב-${hands.length} הידיים שבקובץ?\nתשובות של שחקנים בסעיף הזה יימחקו.`)) return
+      const created = check(
+        await db()
+          .from('questions')
+          .insert(hands.map((h, i) => ({ task_id: t.id, position: i, bidding: h.q })))
+          .select('id, position'),
+      ) as { id: string; position: number }[]
+      const sols = await db()
+        .from('question_solutions')
+        .insert(created.map((q) => ({ question_id: q.id, bidding: hands[q.position].s })))
+      // Without their marks the new hands are useless: take them back and keep the old ones.
+      if (sols.error) {
+        await db().from('questions').delete().in('id', created.map((q) => q.id))
+        check(sols)
+      }
+      if (old.length) check(await db().from('questions').delete().in('id', old.map((q) => q.id)))
+      await reload()
+      const bad = hands.filter((h) => bidIssues(h.q, h.s).length).length
+      alert(`נקלטו ${hands.length} ידיים.` + (bad ? `\nב-${bad} מהן נמצאו בעיות – הן מסומנות ברשימה.` : ''))
+    })
+
+  const saveBidding = (q: Question, bidding: BidQuestion) =>
+    run('שומר…', async () => {
+      check(await db().from('questions').update({ bidding }).eq('id', q.id))
+      await reload()
+    })
 
   const reorder = (t: Task, ordered: Question[]) => {
     // Show the new order immediately, then persist positions.
@@ -699,7 +733,23 @@ export default function HomeworkEditor() {
         <>
           <h3>סעיפים</h3>
           {tasks.length === 0 && <p className="empty">הוסף סעיף ראשון – סט שאלות או מטלה</p>}
-          {tasks.map((t, i) => (
+          {tasks.map((t, i) => t.kind === 'bidding' ? (
+            <BiddingSection
+              key={t.id}
+              task={t}
+              questions={questions.filter((q) => q.task_id === t.id)}
+              solutions={solutions}
+              disabled={!!busy}
+              onSaveTask={saveTask}
+              onDeleteTask={deleteTask}
+              onMoveTask={moveTask}
+              canMoveUp={i > 0}
+              canMoveDown={i < tasks.length - 1}
+              onImport={importBidding}
+              onSaveHand={saveBidding}
+              onDeleteQuestion={deleteQuestion}
+            />
+          ) : (
             <SectionEditor
               key={t.id}
               homeworkTitle={hw.title ?? ''}
@@ -734,6 +784,9 @@ export default function HomeworkEditor() {
           <div className="add-section">
             <button className="gold" onClick={() => addSection('question_set')} disabled={!!busy}>
               + סט שאלות
+            </button>
+            <button className="gold" onClick={() => addSection('bidding')} disabled={!!busy}>
+              + אימון הכרזות
             </button>
             <button className="gold" onClick={() => addSection('external')} disabled={!!busy}>
               + מטלה (אתר / קריאה)

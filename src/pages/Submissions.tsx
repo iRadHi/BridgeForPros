@@ -5,6 +5,7 @@ import {
   db,
   fmtDateTime,
   gradeLabel,
+  isScored,
   loadChallengeWindow,
   loadHomework,
   statusOf,
@@ -20,6 +21,7 @@ import {
 import type { Profile } from '../lib/supabase'
 import Stars from '../components/Stars'
 import DayStrip from '../components/DayStrip'
+import { showCall } from '../lib/board'
 
 interface Data {
   hw: Homework
@@ -88,7 +90,7 @@ export default function Submissions() {
         const status = statusOf(sub)
         const mine = answers.filter((a) => a.player_id === p.id)
         const answerOf = (qid: string) => mine.find((a) => a.question_id === qid)
-        const setIds = new Set(tasks.filter((t) => t.kind === 'question_set').map((t) => t.id))
+        const setIds = new Set(tasks.filter(isScored).map((t) => t.id))
         const hwScore = scoreOf(
           questions.filter((q) => setIds.has(q.task_id)).map((q) => q.id),
           answerOf,
@@ -135,7 +137,7 @@ export default function Submissions() {
                       <span className={c?.done ? 'done-tag yes' : 'done-tag'}>
                         {c?.done ? `✓ בוצע ${fmtDateTime(c.done_at)}` : 'לא סומן'}
                       </span>{' '}
-                      {t.kind === 'question_set' && (
+                      {isScored(t) && (
                         <Stars
                           score={scoreOf(
                             qs.map((q) => q.id),
@@ -155,7 +157,8 @@ export default function Submissions() {
                       return (
                         <div key={q.id} className="answer-line">
                           <span className="q-badge">{i + 1}</span>
-                          <span className={a?.answer ? 'pre' : 'muted'}>{a?.answer || 'לא נענתה'}</span>
+                          <span className={a?.answer ? 'pre' : 'muted'}>{(t.kind === 'bidding' && a?.answer ? <bdi dir="ltr">{showCall(a.answer)}</bdi> : a?.answer) || 'לא נענתה'}</span>
+                          {typeof a?.marks === 'number' && <span className="muted small">{a.marks}/10</span>}
                           {a?.grade && <span className={`grade-tag ${a.grade}`}>{gradeLabel[a.grade]}</span>}
                           {a?.self_grade && !a.grade && (
                             <span className="muted small">דירוג עצמי: {gradeLabel[a.self_grade]}</span>

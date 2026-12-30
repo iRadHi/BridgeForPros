@@ -5,6 +5,7 @@ import {
   check,
   db,
   fmtDate,
+  isScored,
   scoreOf,
   statusOf,
   type Answer,
@@ -76,7 +77,7 @@ function PlayerDashboard({ me }: { me: Profile }) {
         await db().from('homeworks').select('*, submissions(*), tasks(id, kind, questions(id))'),
       ) as PRow[]
       const ans = check(
-        await db().from('answers').select('question_id, answer, grade, self_grade').eq('player_id', me.id),
+        await db().from('answers').select('*').eq('player_id', me.id),
       ) as {
         question_id: string
         answer: string
@@ -97,13 +98,13 @@ function PlayerDashboard({ me }: { me: Profile }) {
   // A section counts as done when ticked "ביצעתי", or for a question set when every question is answered.
   const sectionDone = (t: PRow['tasks'][number]) =>
     done.has(t.id) ||
-    (t.kind === 'question_set' && t.questions.length > 0 && t.questions.every((q) => answered.has(q.id)))
+    (isScored(t) && t.questions.length > 0 && t.questions.every((q) => answered.has(q.id)))
   const progress = (r: PRow) => r.tasks.filter(sectionDone).length
   const finished = (r: PRow) => r.tasks.length > 0 && progress(r) === r.tasks.length
   const submitted = (r: PRow) => !!r.submissions[0]?.submitted_at
   const hwScore = (r: PRow) =>
     scoreOf(
-      r.tasks.filter((t) => t.kind === 'question_set').flatMap((t) => t.questions.map((q) => q.id)),
+      r.tasks.filter(isScored).flatMap((t) => t.questions.map((q) => q.id)),
       (qid) => myAnswers.get(qid),
     )
 
@@ -274,7 +275,7 @@ function StaffDashboard({ me }: { me: Profile }) {
       ) as SRow[]
       // RLS: only answers of players this coach can see.
       setAnswers(
-        check(await db().from('answers').select('question_id, player_id, grade, self_grade')) as Answer[],
+        check(await db().from('answers').select('*')) as Answer[],
       )
       // RLS: a coach sees their own players, admin sees everyone.
       const people = check(await db().from('profiles').select('*').neq('role', 'admin').order('full_name')) as Profile[]
@@ -304,7 +305,7 @@ function StaffDashboard({ me }: { me: Profile }) {
   const newestFirst = (list: SRow[]) => [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))
   const lessonScore = (r: SRow, playerId: string) =>
     scoreOf(
-      r.tasks.filter((t) => t.kind === 'question_set').flatMap((t) => t.questions.map((q) => q.id)),
+      r.tasks.filter(isScored).flatMap((t) => t.questions.map((q) => q.id)),
       (qid) => answers.find((a) => a.question_id === qid && a.player_id === playerId),
     )
 

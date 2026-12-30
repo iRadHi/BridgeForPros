@@ -1,4 +1,5 @@
 import type { Board } from './board'
+import type { BidQuestion, BidSolution } from './bidTraining'
 import { supabase } from './supabase'
 
 export type Grade = 'correct' | 'partial' | 'wrong'
@@ -15,7 +16,8 @@ export interface Homework {
 export interface Task {
   id: string
   homework_id: string
-  kind: 'question_set' | 'external'
+  /** 'bidding' = bidding training (lib/bidTraining.ts). */
+  kind: 'question_set' | 'external' | 'bidding'
   title: string
   url: string | null
   instructions: string
@@ -35,6 +37,8 @@ export interface Question {
   image_paths: string[]
   /** The question as data (hands, auction…); null = not converted yet. */
   board: Board | null
+  /** A bidding training problem; missing in other sections. */
+  bidding?: BidQuestion | null
 }
 
 export interface Answer {
@@ -47,6 +51,8 @@ export interface Answer {
   self_grade: Grade | null
   graded_at: string | null
   solution_viewed_at: string | null
+  /** Bidding training: marks out of 10 for the call; null / missing elsewhere. */
+  marks?: number | null
 }
 
 export interface Submission {
@@ -68,6 +74,9 @@ export interface Completion {
 
 const gradePoints: Record<Grade, number> = { correct: 1, partial: 0.5, wrong: 0 }
 
+/** Sections whose answers count in the homework's score. */
+export const isScored = (t: { kind: string }) => t.kind !== 'external'
+
 /** The grade that counts: the coach's if given, otherwise the player's self-grade. */
 export const effectiveGrade = (a: Answer | undefined) => a?.grade ?? a?.self_grade ?? null
 
@@ -76,9 +85,13 @@ export const effectiveGrade = (a: Answer | undefined) => a?.grade ?? a?.self_gra
  * stars: 0-5 in half steps, only meaningful when every question has a grade (complete).
  */
 export function scoreOf(questionIds: string[], answerOf: (qid: string) => Answer | undefined) {
-  const grades = questionIds.map((id) => effectiveGrade(answerOf(id)))
+  const grades = questionIds.map((id) => {
+    const a = answerOf(id)
+    const g = effectiveGrade(a)
+    return g ? gradePoints[g] : typeof a?.marks === 'number' ? a.marks / 10 : null
+  })
   const graded = grades.filter((g) => g !== null).length
-  const points = grades.reduce((s, g) => s + (g ? gradePoints[g] : 0), 0)
+  const points = grades.reduce<number>((s, g) => s + (g ?? 0), 0)
   const total = questionIds.length
   return {
     total,
@@ -126,6 +139,8 @@ export interface Solution {
   image_paths: string[]
   /** The solution's diagram as data (usually the full deal), read from its images. null = not converted. */
   board: Board | null
+  /** Bidding training: marks, votes and comments. */
+  bidding?: BidSolution | null
 }
 
 export const hasSolution = (s: Solution | undefined) => !!s && (!!s.solution.trim() || s.image_paths.length > 0)
@@ -136,11 +151,11 @@ export async function loadSolutions(questionIds: string[]) {
   const rows = check(
     await db()
       .from('question_solutions')
-      .select('question_id, solution, image_paths, board')
+      .select('*')
       .in('question_id', questionIds),
   ) as ({ question_id: string } & Solution)[]
   return new Map(
-    rows.map((r) => [r.question_id, { solution: r.solution, image_paths: r.image_paths ?? [], board: r.board }]),
+    rows.map((r) => [r.question_id, { solution: r.solution, image_paths: r.image_paths ?? [], board: r.board, bidding: r.bidding }]),
   )
 }
 
