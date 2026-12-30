@@ -1,14 +1,30 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { check, db, deleteHomework, fmtDate, playerName, type BoardFix, type Homework, type Submission } from '../lib/api'
+import {
+  check,
+  db,
+  deleteHomework,
+  fmtDate,
+  isScored,
+  playerName,
+  scoreOf,
+  type Answer,
+  type BoardFix,
+  type Homework,
+  type Submission,
+} from '../lib/api'
 
-type Row = Homework & { homework_players: { player_id: string }[]; submissions: Submission[] }
+type Row = Homework & {
+  homework_players: { player_id: string }[]
+  submissions: Submission[]
+  tasks: { kind: string; questions: { id: string }[] }[]
+}
 
 const load = async () =>
   check(
     await db()
       .from('homeworks')
-      .select('*, homework_players(player_id), submissions(*)')
+      .select('*, homework_players(player_id), submissions(*), tasks(kind, questions(id))')
       .order('created_at', { ascending: false }),
   ) as Row[]
 
@@ -31,9 +47,20 @@ const loadFixes = async () => {
   return byHw
 }
 
+/** The average rating of a homework, over the players whose every answer is rated. */
+function averageScore(hw: Row, answers: Answer[]) {
+  const ids = hw.tasks.filter(isScored).flatMap((t) => t.questions.map((q) => q.id))
+  const stars = hw.homework_players
+    .map((p) => scoreOf(ids, (qid) => answers.find((a) => a.question_id === qid && a.player_id === p.player_id)))
+    .filter((s) => s.complete)
+    .map((s) => s.stars)
+  return stars.length ? { value: stars.reduce((a, b) => a + b, 0) / stars.length, players: stars.length } : null
+}
+
 // Homework list. RLS limits a coach to their own homeworks; admin sees all.
 export default function CoachHome() {
   const [rows, setRows] = useState<Row[] | null>(null)
+  const [answers, setAnswers] = useState<Answer[]>([])
   const [error, setError] = useState<string | null>(null)
   const [fixes, setFixes] = useState<Map<string, Fix[]>>(new Map())
 
@@ -41,6 +68,11 @@ export default function CoachHome() {
     load()
       .then(setRows)
       .catch((e) => setError(e.message))
+    // RLS: only answers of players this coach can see.
+    db()
+      .from('answers')
+      .select('*')
+      .then(({ data }) => setAnswers((data ?? []) as Answer[]))
     loadFixes().then(setFixes)
   }, [])
 
@@ -77,6 +109,7 @@ export default function CoachHome() {
                 <th className="hide-sm">להגשה עד</th>
                 <th className="hide-sm">מצב</th>
                 <th>הוגשו</th>
+                <th>דירוג ממוצע</th>
                 <th className="actions-col" />
               </tr>
             </thead>
@@ -85,6 +118,7 @@ export default function CoachHome() {
                 const total = hw.homework_players.length
                 const submitted = hw.submissions.filter((s) => s.submitted_at).length
                 const checked = hw.submissions.filter((s) => s.feedback_at).length
+                const average = averageScore(hw, answers)
                 const hwFixes = fixes.get(hw.id) ?? []
                 const names = [...new Set(hwFixes.map(playerName))].join(', ')
                 return (
@@ -115,6 +149,18 @@ export default function CoachHome() {
                         {submitted}/{total}
                       </span>
                       {checked > 0 && <div className="muted small">{checked} נבדקו</div>}
+                    </td>
+                    <td>
+                      {average ? (
+                        <>
+                          <span className="count">{average.value.toFixed(1)}</span>
+                          <div className="muted small">
+                            {average.players === 1 ? 'שחקן אחד' : `${average.players} שחקנים`}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="muted">–</span>
+                      )}
                     </td>
                     <td className="actions-col">
                       <Link to={`/hw/${hw.id}/submissions`}>הוגשו</Link>
