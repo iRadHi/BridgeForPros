@@ -1,20 +1,25 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import {
+  answerValue,
   check,
   db,
+  effectiveGrade,
   fmtDate,
+  gradeLabel,
   isScored,
   scoreOf,
   statusOf,
   type Answer,
   type Completion,
+  type Grade,
   type Homework,
   type Submission,
 } from '../lib/api'
 import Stars from '../components/Stars'
 import ReminderButton from '../components/ReminderButton'
+import DashMatches from '../components/DashMatches'
 import type { Profile } from '../lib/supabase'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -43,11 +48,12 @@ function Bar({ value, total }: { value: number; total: number }) {
   )
 }
 
-function Tile({ n, label, tone }: { n: number; label: string; tone?: string }) {
+function Tile({ n, label, tone, note }: { n: ReactNode; label: string; tone?: string; note?: ReactNode }) {
   return (
     <div className={'tile ' + (tone ?? '')}>
       <strong>{n}</strong>
       <span>{label}</span>
+      {note}
     </div>
   )
 }
@@ -69,6 +75,8 @@ function PlayerDashboard({ me }: { me: Profile }) {
   const [done, setDone] = useState<Set<string>>(new Set())
   const [answered, setAnswered] = useState<Set<string>>(new Set())
   const [myAnswers, setMyAnswers] = useState<Map<string, Answer>>(new Map())
+  // Sections with solutions: only their answers can be rated.
+  const [withSolutions, setWithSolutions] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -88,6 +96,8 @@ function PlayerDashboard({ me }: { me: Profile }) {
         await db().from('task_completions').select('task_id, done').eq('player_id', me.id).eq('done', true),
       ) as Pick<Completion, 'task_id' | 'done'>[]
       setDone(new Set(comps.map((c) => c.task_id)))
+      const solved = await Promise.all(hws.map((h) => db().rpc('tasks_with_solutions', { hw: h.id })))
+      setWithSolutions(new Set(solved.flatMap((r) => check(r) as string[])))
       setRows(hws)
     })().catch((e) => setError(e.message))
   }, [me.id])
@@ -114,15 +124,34 @@ function PlayerDashboard({ me }: { me: Profile }) {
   const open = rows
     .filter((r) => !r.submissions[0]?.feedback_at && (!submitted(r) || !finished(r)))
     .sort(newestFirst)
-  const waiting = rows.filter((r) => !r.submissions[0]?.feedback_at && submitted(r) && finished(r)).sort(newestFirst)
+  const completed = rows.filter((r) => r.submissions[0]?.feedback_at || (submitted(r) && finished(r))).sort(newestFirst)
   const checked = rows
     .filter((r) => r.submissions[0]?.feedback_at)
     .sort((a, b) => b.submissions[0].feedback_at!.localeCompare(a.submissions[0].feedback_at!))
   const late = open.filter((r) => r.due_date && daysLeft(r.due_date) < 0).length
 
+  // Average rating of every answer rated so far.
+  const scored = rows.flatMap((r) => r.tasks.filter(isScored).flatMap((t) => t.questions.map((q) => myAnswers.get(q.id))))
+  const values = scored.map(answerValue).filter((v) => v !== null)
+  const average = values.length ? (values.reduce((a, b) => a + b, 0) / values.length) * 5 : null
+  const grades = scored.map(effectiveGrade)
+  const count = (g: Grade) => grades.filter((x) => x === g).length
+  // Answered, but the player hasn't rated the answer yet.
+  const unratedIn = (t: PRow['tasks'][number]) =>
+    t.kind === 'question_set' && withSolutions.has(t.id)
+      ? t.questions.filter((q) => answered.has(q.id) && answerValue(myAnswers.get(q.id)) === null).length
+      : 0
+  const unrated = (r: PRow) => r.tasks.reduce((n, t) => n + unratedIn(t), 0)
+  const toRate = [...rows].sort(newestFirst).filter((r) => unrated(r) > 0)
+  // On time: submitted by the due date, out of the homeworks submitted or already due.
+  const due = rows.filter((r) => r.due_date && (submitted(r) || daysLeft(r.due_date) < 0))
+  const onTime = due.filter(
+    (r) => submitted(r) && new Date(r.submissions[0].submitted_at!).toLocaleDateString('en-CA') <= r.due_date!,
+  ).length
+
   const [next, ...later] = open
   // Rated lessons, oldest first.
-  const rated = [...waiting, ...checked]
+  const rated = completed
     .filter((r) => hwScore(r).complete && r.due_date)
     .sort((a, b) => a.due_date!.localeCompare(b.due_date!))
     .slice(-8)
@@ -158,10 +187,25 @@ function PlayerDashboard({ me }: { me: Profile }) {
         )}
       </div>
       <div className="panel numbers">
-        <Tile n={open.length} label="פתוחים לביצוע" tone={open.length ? 't-gold' : ''} />
-        <Tile n={late} label="באיחור" tone={late ? 't-red' : ''} />
-        <Tile n={waiting.length} label="ממתינים לבדיקה" />
-        <Tile n={checked.length} label="נבדקו" />
+        <Tile
+          n={open.length}
+          label="פתוחים לביצוע"
+          tone={open.length ? 't-gold' : ''}
+          note={late > 0 && <span className="t-late">{late === open.length ? 'באיחור' : `מתוכם ${late} באיחור`}</span>}
+        />
+        <Tile n={average === null ? '–' : average.toFixed(1)} label="דירוג ממוצע, מתוך 5" />
+        <Tile
+          n={toRate.reduce((n, r) => n + unrated(r), 0)}
+          label="תשובות שלא דירגת"
+          note={
+            toRate[0] && (
+              <Link to={`/hw/${toRate[0].id}`} state={{ open: toRate[0].tasks.find((t) => unratedIn(t))!.id }}>
+                לדירוג
+              </Link>
+            )
+          }
+        />
+        <Tile n={due.length ? <bdi dir="ltr">{`${onTime}/${due.length}`}</bdi> : '–'} label="הוגשו בזמן" />
       </div>
 
       <div className="dash-main">
@@ -179,10 +223,11 @@ function PlayerDashboard({ me }: { me: Profile }) {
             ))}
           </div>
         )}
-        {waiting.length > 0 && (
+        <DashMatches />
+        {completed.length > 0 && (
           <div className="panel">
-            <h3>הוגשו, ממתינים לבדיקה</h3>
-            {waiting.map((r) => (
+            <h3>שיעורים שהושלמו</h3>
+            {completed.slice(0, 5).map((r) => (
               <Link key={r.id} to={`/hw/${r.id}`} className="line">
                 <strong>{r.title}</strong>
                 <Stars score={hwScore(r)} />
@@ -205,13 +250,43 @@ function PlayerDashboard({ me }: { me: Profile }) {
           </div>
         )}
       </div>
-      {rated.length > 1 && (
-        <div className="panel">
-          <h3>הדירוג לאורך זמן</h3>
-          <RatingChart points={rated} />
-        </div>
-      )}
+      <div className="dash-main">
+        {grades.some((g) => g) && (
+          <div className="panel">
+            <h3>פילוח התשובות שדורגו</h3>
+            <GradeSplit counts={GRADES.map((g) => [g, count(g)])} />
+          </div>
+        )}
+        {rated.length > 1 && (
+          <div className="panel">
+            <h3>הדירוג לאורך זמן</h3>
+            <RatingChart points={rated} />
+          </div>
+        )}
+      </div>
     </section>
+  )
+}
+
+const GRADES: Grade[] = ['correct', 'partial', 'wrong']
+
+/** How the rated answers split between right, partly right and wrong. */
+function GradeSplit({ counts }: { counts: [Grade, number][] }) {
+  const total = counts.reduce((n, [, c]) => n + c, 0)
+  return (
+    <>
+      <div className="grade-split" aria-hidden>
+        {counts.map(([g, n]) => n > 0 && <span key={g} className={g} style={{ flexGrow: n }} />)}
+      </div>
+      <div className="grade-key">
+        {counts.map(([g, n]) => (
+          <span key={g}>
+            <i className={g} />
+            {gradeLabel[g]} <b>{n}</b> <span className="muted small">{Math.round((n / total) * 100)}%</span>
+          </span>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -322,6 +397,9 @@ function StaffDashboard({ me }: { me: Profile }) {
         <Tile n={toCheck.length} label="ממתינים לבדיקה" tone={toCheck.length ? 't-red' : ''} />
         <Tile n={players.length} label="שחקנים" tone="t-green" />
         {isAdmin ? <Tile n={coachCount} label="מאמנים" /> : <Tile n={drafts} label="טיוטות" />}
+      </div>
+      <div className="dash-matches">
+        <DashMatches />
       </div>
 
       <h3 className="dash-sub">שיעורים פעילים</h3>

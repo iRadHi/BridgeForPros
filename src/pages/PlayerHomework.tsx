@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import {
   check,
@@ -53,8 +53,9 @@ export default function PlayerHomework() {
   const [win, setWin] = useState<{ start: string; end: string } | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // Sections start collapsed; the player opens the one they're working on.
-  const [openTasks, setOpenTasks] = useState<Set<string>>(new Set())
+  // Sections start collapsed; the player opens the one they're working on (or came for, from the dashboard).
+  const { state: from } = useLocation() as { state: { open?: string } | null }
+  const [openTasks, setOpenTasks] = useState<Set<string>>(new Set(from?.open ? [from.open] : []))
   const toggleOpen = (taskId: string) => {
     const next = new Set(openTasks)
     if (next.has(taskId)) next.delete(taskId)
@@ -214,7 +215,8 @@ export default function PlayerHomework() {
           await db().from('submissions').upsert({
             homework_id: id,
             player_id: me,
-            submitted_at: new Date().toISOString(),
+            // The first time counts (on time or late): submitting again only saves changes.
+            submitted_at: submission?.submitted_at ?? new Date().toISOString(),
           }),
         )
       }

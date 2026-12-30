@@ -1068,6 +1068,7 @@ button.secondary-light {
 }
 .dash-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .next-title {
@@ -1135,6 +1136,55 @@ button.secondary-light {
 .tile.t-red strong {
   color: var(--red);
 }
+.tile .t-late {
+  color: var(--red);
+}
+.tile a {
+  align-self: flex-start;
+  color: var(--gold);
+  font-size: 0.9em;
+}
+.dash-matches:not(:empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+.grade-split {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 4px 0 14px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.grade-split > span {
+  flex: 1 1 0;
+}
+.grade-split .correct,
+.grade-key i.correct {
+  background: var(--green);
+}
+.grade-split .partial,
+.grade-key i.partial {
+  background: var(--amber);
+}
+.grade-split .wrong,
+.grade-key i.wrong {
+  background: var(--red);
+}
+.grade-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+.grade-key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border-radius: 3px;
+}
 .rating-chart {
   display: block;
   width: 100%;
@@ -1167,7 +1217,7 @@ button.secondary-light {
 }
 @media (max-width: 700px) {
   .dash {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .numbers.wide,

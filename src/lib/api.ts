@@ -80,16 +80,18 @@ export const isScored = (t: { kind: string }) => t.kind !== 'external'
 /** The grade that counts: the coach's if given, otherwise the player's self-grade. */
 export const effectiveGrade = (a: Answer | undefined) => a?.grade ?? a?.self_grade ?? null
 
+/** What an answer is worth, 0–1: by its grade, or by the marks of a bidding call. null = not rated. */
+export const answerValue = (a: Answer | undefined) => {
+  const g = effectiveGrade(a)
+  return g ? gradePoints[g] : typeof a?.marks === 'number' ? a.marks / 10 : null
+}
+
 /**
  * Score of a group of questions (a SET or a whole homework) for one player.
  * stars: 0-5 in half steps, only meaningful when every question has a grade (complete).
  */
 export function scoreOf(questionIds: string[], answerOf: (qid: string) => Answer | undefined) {
-  const grades = questionIds.map((id) => {
-    const a = answerOf(id)
-    const g = effectiveGrade(a)
-    return g ? gradePoints[g] : typeof a?.marks === 'number' ? a.marks / 10 : null
-  })
+  const grades = questionIds.map((id) => answerValue(answerOf(id)))
   const graded = grades.filter((g) => g !== null).length
   const points = grades.reduce<number>((s, g) => s + (g ?? 0), 0)
   const total = questionIds.length
