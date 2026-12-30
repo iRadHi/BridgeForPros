@@ -6,7 +6,7 @@ import { versusField } from '../lib/bidding'
 import { call, controller, forSeat, isBotSeat, partnerOf, playOf, sameSide, useTable, type TableState } from '../lib/matches'
 import { soundOn, setSoundOn, Snd } from '../lib/sound'
 import Icon from '../components/Icon'
-import { BiddingBox, BoardInfo, Contract, MatchTableView, contractText, useTableSounds, useWide } from '../components/match/Table'
+import { AuctionGrid, BiddingBox, BoardInfo, Contract, MatchTableView, contractText, useTableSounds, useWide } from '../components/match/Table'
 import { MatchChat, useMatchChat } from '../components/match/MatchChat'
 import { BoardsWindow, made } from '../components/match/BoardsTable'
 import { CountUp, FieldChart } from '../components/match/Charts'
@@ -123,7 +123,22 @@ export default function MatchTablePage() {
       })
   }
 
-  const box = myTurn && s.status === 'bidding' ? <BiddingBox s={s} full={wide} onCall={(c, alert) => t.act('call', c, alert)} /> : null
+  const box = myTurn && s.status === 'bidding' ? <BiddingBox s={s} onCall={(c, alert) => t.act('call', c, alert)} /> : null
+
+  // Wide screens: the auction on the table and the bidding box under it, dimmed until my turn so nothing jumps.
+  const middle =
+    view.status === 'bidding' ? (
+      <div className="mbidding">
+        <AuctionGrid s={view} />
+        {s.me && !replaying && (
+          <div inert={!box}>
+            <BiddingBox s={s} full onCall={(c, alert) => t.act('call', c, alert)} />
+          </div>
+        )}
+      </div>
+    ) : (
+      <span />
+    )
 
   return (
     <div className="mscreen" role="main">
@@ -140,7 +155,7 @@ export default function MatchTablePage() {
         <div className="mtop-actions">
           {s.status === 'play' && s.me && s.me !== partnerOf(s.declarer!) && !s.claim && !s.undo && (
             <button type="button" onClick={() => setClaiming(true)}>
-              תביעה
+              Claim
             </button>
           )}
           {s.status !== 'done' && s.calls.length + s.cards.length > 0 && personOpposite && !s.claim && !s.undo && (
@@ -172,10 +187,10 @@ export default function MatchTablePage() {
       <div className={chatOpen ? 'mstage with-chat' : 'mstage'}>
         <div className="mplay">
           {!wide && <BoardInfo s={view} wide={false} />}
-          <MatchTableView key={s.id} s={view} still={replaying} present={t.present} center={wide ? box ?? <span /> : undefined} onCard={myTurn && s.status === 'play' ? (c) => t.act('card', c) : undefined}>
+          <MatchTableView key={s.id} s={view} still={replaying} present={t.present} center={wide ? middle : undefined} onCard={myTurn && s.status === 'play' ? (c) => t.act('card', c) : undefined}>
             {s.claim && s.status !== 'done' && (
               <Ask
-                text={`${s.claim.seat === s.me ? 'תבעתם' : name(s.claim.seat) + ' תובע/ת'} ${s.claim.tricks} מתוך ${13 - Math.floor(s.cards.length / 4)} הלקיחות שנותרו`}
+                text={`Claim ${s.claim.seat === s.me ? 'שלכם' : 'של ' + name(s.claim.seat)}: ${s.claim.tricks} מתוך ${13 - Math.floor(s.cards.length / 4)} הלקיחות שנותרו`}
                 answer={iAnswer ? (ok) => t.ask('table_answer', { p_ok: ok }) : undefined}
                 cancel={s.claim.seat === s.me ? () => t.ask('table_answer', { p_ok: false }) : undefined}
               />
@@ -190,9 +205,8 @@ export default function MatchTablePage() {
           </MatchTableView>
 
           <p className={myTurn ? 'mmsgline mine' : 'mmsgline'} dir="rtl" role="status">
-            {t.error ? (
-              <span className="error">{t.error}</span>
-            ) : s.status === 'done' ? (
+            {t.error && <span className="error">{t.error}</span>}
+            {s.status === 'done' ? (
               replaying ? null : 'הבורד הסתיים'
             ) : !s.me ? (
               `צפייה · תור: ${name(who!)}`
@@ -306,7 +320,7 @@ function ClaimBox({ s, onClose, onClaim }: { s: TableState; onClose: () => void;
   const left = 13 - Math.floor(s.cards.length / 4)
   return (
     <div className="mover" onClick={onClose}>
-      <div className="mask still" dir="rtl" role="dialog" aria-label="תביעה" onClick={(e) => e.stopPropagation()}>
+      <div className="mask still" dir="rtl" role="dialog" aria-label="Claim" onClick={(e) => e.stopPropagation()}>
         <p>כמה מ-{left} הלקיחות שנותרו שלכם?</p>
         <div className="mclaim">
           {Array.from({ length: left + 1 }, (_, i) => left - i).map((n) => (

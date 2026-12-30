@@ -113,6 +113,7 @@
 }
 .mmsgline .error {
   padding: 2px 10px;
+  margin-inline-end: 10px;
 }
 .mmsgline .link {
   margin-inline-start: 10px;
@@ -797,6 +798,52 @@
   background: var(--warn-bg);
   color: var(--amber);
   font-size: 0.88em;
+}
+
+/* wide screens: the auction and the bidding box under it, in the middle of the table */
+.mbidding {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 452px);
+  max-height: 100%;
+  min-height: 0;
+}
+.mcenter .mbidding .mauction {
+  flex: 0 1 auto;
+  min-height: 96px;
+  max-width: none;
+}
+.mbidding > [inert] {
+  opacity: 0.4;
+}
+/* laptops: the hand opposite goes beside its name, and everything is a little tighter */
+@media (min-width: 1000px) and (max-height: 860px) {
+  .mtable.bidding .mside.top {
+    flex-direction: row;
+  }
+  .mscreen .mbidding .mauction .cell {
+    min-height: 24px;
+    line-height: 24px;
+  }
+  .mbidding .mauction .mauction-head {
+    padding: 6px 0 3px;
+  }
+  .mcenter .mbidding .mauction {
+    padding-bottom: 6px;
+  }
+}
+@media (min-width: 1000px) and (max-height: 720px) {
+  .mbidding .mbox.full {
+    padding: 8px;
+    gap: 4px;
+  }
+  .mbidding .mbox-grid {
+    gap: 4px;
+  }
+  .mbidding .mbox.full button {
+    min-height: 28px;
+  }
 }
 
 /* bidding box */

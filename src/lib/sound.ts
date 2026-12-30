@@ -115,9 +115,9 @@ export const Snd = {
   },
   /** A trick gathered: mine rises, theirs falls. */
   trick(mine: boolean) {
-    slide(0, 0.24, 1800, 1000, 0.2)
-    tone(mine ? 587 : 330, 0.03, 0.16, 'triangle', 0.13)
-    tone(mine ? 880 : 247, 0.11, 0.2, 'triangle', 0.12)
+    slide(0, 0.24, 1800, 1000, 0.02)
+    tone(mine ? 587 : 330, 0.03, 0.16, 'triangle', 0.013)
+    tone(mine ? 880 : 247, 0.11, 0.2, 'triangle', 0.012)
   },
   /** A bid rises with its level; pass is a soft tap, a double a low double knock. */
   bid(call: string) {

@@ -236,6 +236,8 @@ export function useTable(id: string | null) {
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const pending = useRef(0)
   const ch = useRef<RealtimeChannel | null>(null)
+  /** The table on screen; null once it is left. */
+  const here = useRef<string | null>(null)
 
   const show = useCallback((s: TableState) => {
     latest.current = s
@@ -245,17 +247,21 @@ export function useTable(id: string | null) {
     if (!id) return
     const s = await call<TableState>('table_state', { p_table: id })
     // Moves still on their way are newer than what the server just said.
-    if (pending.current || (latest.current?.id === s.id && latest.current.v > s.v)) return
+    if (here.current !== id || pending.current || (latest.current?.id === s.id && latest.current.v > s.v)) return
     if (latest.current?.id !== s.id || latest.current.v !== s.v || latest.current.status !== s.status) show(s)
     else latest.current = { ...latest.current, idle: s.idle }
   }, [id, show])
 
   useEffect(() => {
     latest.current = null
+    here.current = id
     setState(null)
     setError(null)
     if (!id) return
     refresh().catch((e) => setError(e.message))
+    return () => {
+      here.current = null
+    }
   }, [id, refresh])
 
   const me = state?.me ?? null
@@ -296,7 +302,13 @@ export function useTable(id: string | null) {
           else if (fn === 'table_claim' || fn === 'table_undo') setError('השולחן התקדם בינתיים – נסו שוב')
           if (!pending.current) latest.current = null
         }
-        if ((bad || reload) && !pending.current) await refresh().catch((e) => setError(e.message))
+        if ((bad || reload) && !pending.current)
+          await refresh().catch((e) => {
+            setError(e.message)
+            // No connection: keep asking, or the table would stay frozen.
+            const again = () => here.current === id && refresh().then(() => setError(null), () => setTimeout(again, 3000))
+            setTimeout(again, 3000)
+          })
       })
       queue.current = run
       return run
@@ -308,7 +320,7 @@ export function useTable(id: string | null) {
     (kind: 'call' | 'card', x: string, alert?: string) => {
       const s = latest.current
       if (!s || s.claim || s.undo) return
-      setError(null)
+      if (controller(s) === s.me) setError(null) // a message stays while the bots play
       const next = advance(s, kind, x, alert)
       show(next)
       const reload = s.mode !== 'solo' || next.status !== s.status || next.turn === null || next.cards.length === 1
@@ -318,11 +330,17 @@ export function useTable(id: string | null) {
     [save, show],
   )
   const ask = useCallback(
-    (fn: 'table_claim' | 'table_undo' | 'table_answer', args: object = {}) =>
-      save(fn, { p_v: latest.current?.v ?? null, ...args }, true).then(() => {
+    (fn: 'table_claim' | 'table_undo' | 'table_answer', args: { p_tricks?: number; p_ok?: boolean } = {}) => {
+      const s = latest.current
+      const saved = save(fn, { p_v: s?.v ?? null, ...args }, true)
+      // A claim, and its refusal, show at once: no bot plays a card while the claim is on its way.
+      if (s?.me && fn === 'table_claim' && !s.claim && !s.undo) show({ ...s, v: s.v + 1, claim: { seat: s.me, tricks: args.p_tricks!, ok: [] } })
+      if (s?.claim && fn === 'table_answer' && !args.p_ok) show({ ...s, v: s.v + 1, claim: null })
+      return saved.then(() => {
         if (latest.current?.mode === 'turns') notifyMatch({ table_id: latest.current.id })
-      }),
-    [save],
+      })
+    },
+    [save, show],
   )
   const cover = useCallback(() => save('table_cover', {}, true), [save])
   const back = useCallback(() => save('table_back', {}, true), [save])
@@ -366,7 +384,7 @@ export function useTable(id: string | null) {
         if (!on) return
         if (!ok) {
           Snd.wrong()
-          setError(ok === null ? 'הבוטים לא יכולים לבדוק את התביעה – המשיכו לשחק' : 'הבוטים לא מסכימים: הלקיחות לא מובטחות')
+          setError(ok === null ? 'הבוטים לא יכולים לבדוק את ה-Claim – המשיכו לשחק' : 'ה-Claim נדחה: הלקיחות לא מובטחות')
         }
         ask('table_answer', { p_ok: !!ok })
       })

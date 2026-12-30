@@ -434,7 +434,7 @@ export function InfoStrip(p: { contract: string; declarer: Seat; decl: number; d
   )
 }
 
-/** Contract, tricks and the auction: a panel beside the table on wide screens, a strip above it on phones. */
+/** Contract, tricks and (once it is over) the auction: a panel beside the table on wide screens, a strip above it on phones. */
 export function BoardInfo({ s, wide }: { s: TableState; wide: boolean }) {
   const st = playOf(s)
   const box = st && {
@@ -457,10 +457,12 @@ export function BoardInfo({ s, wide }: { s: TableState; wide: boolean }) {
         <h4>חוזה</h4>
         {box ? <ContractBox {...box} name={s.players[box.declarer]?.name ?? 'בוט'} /> : <p className="minfo-goal">{s.status === 'bidding' ? 'בשלב ההכרזה' : 'כולם עברו'}</p>}
       </section>
-      <section>
-        <h4>הכרזה</h4>
-        <AuctionGrid s={s} />
-      </section>
+      {s.status !== 'bidding' && (
+        <section>
+          <h4>הכרזה</h4>
+          <AuctionGrid s={s} />
+        </section>
+      )}
     </aside>
   )
 }
