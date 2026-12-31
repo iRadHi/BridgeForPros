@@ -28,6 +28,8 @@ const PATHS = {
   calendar: 'M5 6h14v14H5ZM5 10.5h14M9 3.5V7M15 3.5V7',
   smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.5 14c1.8 2.5 5.2 2.5 7 0M9 9.5v.1M15 9.5v.1',
   plus: 'M12 5v14M5 12h14',
+  login: 'M13 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20h-5M3.5 12H14M10 8l4 4-4 4',
+  more: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
   bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15ZM10 21h4',
 } as const
 export type IconName = keyof typeof PATHS

@@ -97,6 +97,7 @@ main {
   flex: 1;
 }
 .topbar nav a,
+.topbar nav .more-btn,
 .topbar nav .chat-btn {
   position: relative;
   display: flex;
@@ -112,8 +113,13 @@ main {
   text-decoration: none;
   white-space: nowrap;
 }
-.topbar nav .micon {
+.topbar nav .micon,
+.topbar nav .more-btn {
   display: none;
+}
+.nav-more,
+.nav-rest {
+  display: contents;
 }
 .topbar nav a:hover,
 .topbar nav .chat-btn:hover {
@@ -974,6 +980,7 @@ button.secondary-light {
     border-top: 1px solid var(--card-border);
   }
   .topbar nav a,
+  .topbar nav .more-btn,
   .topbar nav .chat-btn {
     flex: 1 1 0;
     min-width: 0;
@@ -983,9 +990,41 @@ button.secondary-light {
     padding: 0;
     font-size: 0.75em;
   }
-  .topbar nav a.active {
+  .topbar nav a.active,
+  .topbar nav .more-btn.active {
     color: var(--gold);
     border-bottom-color: transparent;
+  }
+  .nav-more {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .topbar nav .more-btn {
+    display: flex;
+  }
+  .nav-rest {
+    display: none;
+    position: absolute;
+    inset-inline-end: 8px;
+    bottom: calc(100% + 8px);
+    min-width: 180px;
+    padding: 6px;
+    background: var(--felt-dark);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  }
+  .nav-rest.open {
+    display: grid;
+  }
+  .topbar nav .nav-rest a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 12px;
+    font-size: 0.95em;
   }
   .topbar nav .micon {
     display: block;

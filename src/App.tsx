@@ -20,6 +20,7 @@ import ChangePasswordForm from './components/ChangePasswordForm'
 import PushPrompt from './components/PushPrompt'
 import UpdateBanner from './components/UpdateBanner'
 import Icon from './components/Icon'
+import MoreMenu from './components/MoreMenu'
 import { ChatButton, ChatLink, ChatPanel, ChatToast } from './components/Chat'
 import { ChatProvider } from './lib/chat'
 
@@ -59,6 +60,12 @@ function Shell() {
     )
 
   const staff = profile.role !== 'player'
+  const profileLink = (
+    <NavLink to="/profile">
+      <Icon name="solo" />
+      פרופיל
+    </NavLink>
+  )
 
   return (
     <>
@@ -89,20 +96,21 @@ function Shell() {
             <MatchBadge />
           </NavLink>
           <ChatButton />
-          {profile.role === 'admin' && (
-            <NavLink to="/users" className="hide-sm">
-              משתמשים
-            </NavLink>
+          {profile.role === 'admin' ? (
+            <MoreMenu paths={['/users', '/logins', '/profile']}>
+              <NavLink to="/users">
+                <Icon name="online" />
+                משתמשים
+              </NavLink>
+              <NavLink to="/logins">
+                <Icon name="login" />
+                התחברויות
+              </NavLink>
+              {profileLink}
+            </MoreMenu>
+          ) : (
+            profileLink
           )}
-          {profile.role === 'admin' && (
-            <NavLink to="/logins" className="hide-sm">
-              התחברויות
-            </NavLink>
-          )}
-          <NavLink to="/profile">
-            <Icon name="solo" />
-            פרופיל
-          </NavLink>
         </nav>
         <span className="user">
           <span className="hide-sm">
