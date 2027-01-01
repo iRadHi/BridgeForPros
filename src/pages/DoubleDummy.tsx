@@ -1,11 +1,12 @@
 /**
  * DoubleDummy: card puzzles with all four hands open. The person plays all four; solved = N-S reach the goal
- * and E-W defended as well as possible. Admin only for now. Progress and notes stay in this browser.
+ * and E-W defended as well as possible. Admin only for now. Progress and notes are saved on the server.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { SUITS, seatName, type Seat } from '../lib/board'
 import { cardTricks, ddRequest } from '../lib/dd'
+import { NEW, loadProgress, saveProgress, type Progress, type ProgressMap } from '../lib/ddProgress'
 import puzzleData from '../lib/ddPuzzles.json'
 import { legalCards, replay, type Deal, type PlayState } from '../lib/play'
 import { Snd } from '../lib/sound'
@@ -33,34 +34,7 @@ const inLevel = (l: number) => PUZZLES.filter((p) => p.level === l)
 const numberOf = (p: Puzzle) => inLevel(p.level).indexOf(p) + 1
 const size = (p: Puzzle) => p.hands.S.join('').length
 
-// ---- progress, per browser ----
 const RATINGS = ['קל מדי', 'מתאים לרמה', 'קשה מדי', 'משעמם']
-interface Progress {
-  tries: number
-  /** Seconds, when first solved. */
-  time?: number
-  helped?: boolean
-  rating?: number
-  note?: string
-}
-const KEY = 'doubledummy'
-function load(): Record<string, Progress> {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}')
-  } catch {
-    return {}
-  }
-}
-function update(id: string, change: (p: Progress) => Partial<Progress>) {
-  const all = load()
-  const old = all[id] ?? { tries: 0 }
-  all[id] = { ...old, ...change(old) }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(all))
-  } catch {
-    /* private window: progress is not kept */
-  }
-}
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 const CardName = ({ c }: { c: string }) => (
@@ -98,25 +72,40 @@ async function firstMistake(p: Puzzle, played: string[]): Promise<Mistake | null
 export default function DoubleDummy() {
   const { id } = useParams()
   const puzzle = PUZZLES.find((p) => p.id === id)
-  return puzzle ? <Play key={puzzle.id} p={puzzle} /> : <List />
+  const [progress, setProgress] = useState<ProgressMap | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
+  useEffect(() => {
+    loadProgress().then(setProgress, () => setFailed(true))
+  }, [])
+
+  if (failed) return <p className="error">ההתקדמות לא נטענה. בדקו את החיבור ורעננו את הדף.</p>
+  if (!progress) return <div className="center">טוען…</div>
+  const save = (pid: string, change: Partial<Progress>) => {
+    setProgress((all) => ({ ...all, [pid]: { ...(all?.[pid] ?? NEW), ...change } }))
+    saveProgress(pid, change).then(
+      () => setUnsaved(false),
+      () => setUnsaved(true),
+    )
+  }
+  return puzzle ? <Play key={puzzle.id} p={puzzle} mine={progress[puzzle.id] ?? NEW} save={(c) => save(puzzle.id, c)} unsaved={unsaved} /> : <List progress={progress} />
 }
 
-function List() {
-  const [progress] = useState(load)
+function List({ progress }: { progress: ProgressMap }) {
   const [level, setLevel] = useState(() => Number(sessionStorage.getItem('dd-level')) || 1)
   const [copied, setCopied] = useState('')
   const navigate = useNavigate()
-  const solved = PUZZLES.filter((p) => progress[p.id]?.time !== undefined).length
+  const solved = PUZZLES.filter((p) => progress[p.id]?.seconds != null).length
 
   const copy = async () => {
     const lines = PUZZLES.filter((p) => progress[p.id]).map((p) => {
       const r = progress[p.id]
       return [
         `${levelName(p.level)}, חידה ${numberOf(p)} (${p.id})`,
-        r.time !== undefined ? `נפתרה ב-${clock(r.time)}` : 'לא נפתרה',
+        r.seconds !== null ? `נפתרה ב-${clock(r.seconds)}` : 'לא נפתרה',
         `ניסיונות: ${r.tries}`,
         r.helped && 'עם עזרה',
-        r.rating !== undefined && RATINGS[r.rating],
+        r.rating !== null && RATINGS[r.rating],
         r.note && `הערה: ${r.note}`,
       ]
         .filter(Boolean)
@@ -160,11 +149,11 @@ function List() {
       <h3>{level === CLASSIC ? LEVELS[6] : `${levelName(level)} · ${LEVELS[level - 1]}`}</h3>
       <div className="dd-grid">
         {inLevel(level).map((p, i) => {
-          const time = progress[p.id]?.time
+          const time = progress[p.id]?.seconds ?? null
           return (
-            <button key={p.id} type="button" className={time !== undefined ? 'solved' : ''} aria-label={`חידה ${i + 1}`} onClick={() => navigate(`/dd/${p.id}`)}>
+            <button key={p.id} type="button" className={time !== null ? 'solved' : ''} aria-label={`חידה ${i + 1}`} onClick={() => navigate(`/dd/${p.id}`)}>
               <b>{i + 1}</b>
-              <small>{time !== undefined ? clock(time) : `${size(p)} קלפים`}</small>
+              <small>{time !== null ? clock(time) : `${size(p)} קלפים`}</small>
             </button>
           )
         })}
@@ -181,7 +170,7 @@ function List() {
   )
 }
 
-function Play({ p }: { p: Puzzle }) {
+function Play({ p, mine, save, unsaved }: { p: Puzzle; mine: Progress; save: (change: Partial<Progress>) => void; unsaved: boolean }) {
   const navigate = useNavigate()
   const [played, setPlayed] = useState<string[]>([])
   /** The solution is on the table: no more playing. */
@@ -190,7 +179,6 @@ function Play({ p }: { p: Puzzle }) {
   const [best, setBest] = useState<string[]>([])
   const [mistake, setMistake] = useState<Mistake | null | undefined>()
   const [error, setError] = useState(false)
-  const [mine, setMine] = useState<Progress>(() => load()[p.id] ?? { tries: 0 })
   const [started, setStarted] = useState(() => Date.now())
   const helped = useRef(false)
   const verdict = useRef<HTMLElement>(null)
@@ -200,11 +188,6 @@ function Play({ p }: { p: Puzzle }) {
   const turn = done ? null : st.turn
   const ns = tricksNS(st)
   const won = done && ns >= p.goal && mistake === null
-  const save = (change: (o: Progress) => Partial<Progress>) => {
-    update(p.id, change)
-    setMine(load()[p.id] ?? { tries: 0 })
-  }
-
   // The verdict, once the last card is played.
   useEffect(() => {
     if (!done || solution) return
@@ -214,11 +197,12 @@ function Play({ p }: { p: Puzzle }) {
         if (!live) return
         setMistake(m)
         const seconds = Math.round((Date.now() - started) / 1000)
-        save((o) => ({
-          tries: o.tries + 1,
-          helped: o.helped || helped.current || undefined,
-          time: o.time ?? (!m && tricksNS(stateOf(p, played)) >= p.goal ? seconds : undefined),
-        }))
+        const solved = !m && tricksNS(stateOf(p, played)) >= p.goal
+        save({
+          tries: mine.tries + 1,
+          ...(helped.current && { helped: true }),
+          ...(solved && mine.seconds === null && { seconds }),
+        })
       })
       .catch(() => live && setError(true))
     return () => {
@@ -261,7 +245,7 @@ function Play({ p }: { p: Puzzle }) {
   }
   const showSolution = () => {
     helped.current = true
-    save(() => ({ helped: true }))
+    save({ helped: true })
     goTo([])
     setSolution(true)
   }
@@ -401,16 +385,47 @@ function Play({ p }: { p: Puzzle }) {
             <h4>מה דעתך על החידה?</h4>
             <div className="dd-rate">
               {RATINGS.map((r, i) => (
-                <button key={r} type="button" className={mine.rating === i ? 'gold small' : 'secondary small'} aria-pressed={mine.rating === i} onClick={() => save(() => ({ rating: i }))}>
+                <button key={r} type="button" className={mine.rating === i ? 'gold small' : 'secondary small'} aria-pressed={mine.rating === i} onClick={() => save({ rating: i })}>
                   {r}
                 </button>
               ))}
             </div>
-            <textarea rows={2} aria-label="הערה" placeholder="הערה (לא חובה)" value={mine.note ?? ''} onChange={(e) => save(() => ({ note: e.target.value || undefined }))} />
+            <Note value={mine.note ?? ''} onSave={(note) => save({ note: note || null })} />
+            {unsaved && <p className="error">השמירה נכשלה. בדקו את החיבור ונסו שוב.</p>}
           </section>
         </aside>
       </div>
     </div>
+  )
+}
+
+/** Saved a moment after the typing stops, and when leaving the puzzle. */
+function Note({ value, onSave }: { value: string; onSave: (note: string) => void }) {
+  const [text, setText] = useState(value)
+  const pending = useRef<(() => void) | null>(null)
+  const timer = useRef(0)
+  const flush = () => {
+    window.clearTimeout(timer.current)
+    pending.current?.()
+    pending.current = null
+  }
+  useEffect(() => flush, [])
+  return (
+    <textarea
+      rows={2}
+      maxLength={2000}
+      aria-label="הערה"
+      placeholder="הערה (לא חובה)"
+      value={text}
+      onChange={(e) => {
+        const note = e.target.value
+        setText(note)
+        pending.current = () => onSave(note)
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(flush, 800)
+      }}
+      onBlur={flush}
+    />
   )
 }
 
