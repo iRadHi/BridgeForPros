@@ -30,6 +30,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   login: 'M13 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20h-5M3.5 12H14M10 8l4 4-4 4',
   more: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
+  dd: 'M9.5 2.5h5v6h-5ZM9.5 15.5h5v6h-5ZM2.5 9.5h6v5h-6ZM15.5 9.5h6v5h-6Z',
   bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15ZM10 21h4',
 } as const
 export type IconName = keyof typeof PATHS

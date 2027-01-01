@@ -1934,3 +1934,85 @@ button.link.danger {
     inset-inline-start: calc(50% + 6px);
   }
 }
+
+/* ---------- DoubleDummy puzzles ---------- */
+.dd-levels {
+  display: flex;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.dd-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 4px;
+  border: 1px solid transparent;
+  background: var(--card);
+  color: var(--ink);
+}
+.dd-grid button:hover {
+  background: var(--card-2);
+}
+.dd-grid small {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+.dd-grid .solved {
+  border-color: var(--green-deep);
+}
+.dd-grid .solved small {
+  color: var(--green);
+}
+.dd-info section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.dd-info h3,
+.dd-info h4 {
+  margin: 0;
+}
+.dd-good {
+  color: var(--green);
+}
+.dd-bad {
+  color: var(--red);
+}
+.dd-rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dd-info textarea {
+  width: 100%;
+}
+.dd-line {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  direction: ltr;
+}
+.dd-line li {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 24px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.dd-line .now {
+  background: var(--navy);
+}
+/* phones: the hint button shows under the table */
+@media (max-width: 999px) {
+  .lesson .mplay:has(+ .dd-info) {
+    min-height: calc(100% - 84px);
+  }
+}

@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -23,6 +24,9 @@ import Icon from './components/Icon'
 import MoreMenu from './components/MoreMenu'
 import { ChatButton, ChatLink, ChatPanel, ChatToast } from './components/Chat'
 import { ChatProvider } from './lib/chat'
+
+/** Admin only for now, so nobody else downloads it. */
+const DoubleDummy = lazy(() => import('./pages/DoubleDummy'))
 
 /** A password lasts 6 months; null = initial / admin-set password, change now. */
 const passwordExpired = (changedAt: string | null) => {
@@ -97,7 +101,11 @@ function Shell() {
           </NavLink>
           <ChatButton />
           {profile.role === 'admin' ? (
-            <MoreMenu paths={['/users', '/logins', '/profile']}>
+            <MoreMenu paths={['/dd', '/users', '/logins', '/profile']}>
+              <NavLink to="/dd">
+                <Icon name="dd" />
+                <span dir="ltr">DoubleDummy</span>
+              </NavLink>
               <NavLink to="/users">
                 <Icon name="online" />
                 משתמשים
@@ -141,6 +149,16 @@ function Shell() {
           {!staff && <Route path="/hw/:id" element={<PlayerHomework />} />}
           {profile.role === 'admin' && <Route path="/users" element={<AdminUsers />} />}
           {profile.role === 'admin' && <Route path="/logins" element={<AdminLogins />} />}
+          {profile.role === 'admin' && (
+            <Route
+              path="/dd/:id?"
+              element={
+                <Suspense fallback={<div className="center">טוען…</div>}>
+                  <DoubleDummy />
+                </Suspense>
+              }
+            />
+          )}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
