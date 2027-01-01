@@ -54,6 +54,9 @@ describe('bot bidding', () => {
     ['K95 Q742 A87 Q52', '1H P', '3D'],
     ['95 Q742 9876 852', '1H P', '3H'],
     ['A95 KQ42 A87 Q52', '1H P', '2N'],
+    ['K95 Q742 9876 J5', '1H P', '3C'],
+    ['K5 9742 9876 J52', '1H P', '3H'],
+    ['K95 QJ42 A87 Q52', '1H P', '2N'],
     ['A952 KQ42 A872 5', '1H P', '4C'],
     ['K9 Q74 A873 J852', '1S P', '1N'],
     ['K9 A7 AJ8 QJ8542', '1S P', '2C'],
@@ -85,7 +88,25 @@ describe('bot bidding', () => {
     ['AQ954 KJ4 K73 52', '1S P 2S P', 'P'],
     ['AQ954 KJ4 K73 52', '1S P 3C P', '3S'],
     ['AQ954 KJ4 KQ3 52', '1S P 3D P', '4S'],
-    ['AQ954 KJ4 KQ73 2', '1S P 2N P', '3C'],
+    // after Jacoby: 3♣ weak, a suit 15+, 3 of the major 15+ with clubs, 3NT six cards or 18–19
+    ['AQ954 KJ4 Q873 2', '1S P 2N P', '3C'],
+    ['AQ954 KJ4 KQ73 2', '1S P 2N P', '3D'],
+    ['AQ954 KQ42 K73 A', '1S P 2N P', '3H'],
+    ['AQ954 KJ4 2 KQ73', '1S P 2N P', '3S'],
+    ['AQ9542 KJ4 K7 K3', '1S P 2N P', '3N'],
+    ['AQ954 KJ4 AQ7 K3', '1S P 2N P', '3N'],
+    ['KQ73 AQ954 KJ4 2', '1H P 2N P', '3S'],
+    // responder: three of the major asks for shortness, a suit shows it, game is weak
+    ['KJ73 A54 AQ9 J52', '1S P 2N P 3C P', '4S'],
+    ['KJ73 AK4 AQ9 Q52', '1S P 2N P 3C P', '3S'],
+    ['KJ73 AKQ4 A9852 -', '1S P 2N P 3D P', '3S'],
+    ['KJ732 3 AKQ9 K52', '1S P 2N P 3C P', '3H'],
+    // opener answers: the short suit, or 3NT without one; the cheapest control
+    ['AQ954 KJ4 Q873 2', '1S P 2N P 3C P 3S P', '4C'],
+    ['AQ954 KJ4 Q87 J2', '1S P 2N P 3C P 3S P', '3N'],
+    ['2 AQ954 KJ4 Q873', '1H P 2N P 3C P 3H P', '3S'],
+    ['AQ954 J84 KQ7 32', '1S P 2N P 3C P 3N P', '4D'],
+    ['AQ954 KJ4 Q873 2', '1S P 2N P 3C P 4S P', 'P'],
     ['K4 KJ4 A73 Q9542', '1C P 1S P', '1N'],
     ['KJ74 A4 73 KJ954', '1C P 1S P', '2S'],
     // checkback, fourth suit
@@ -120,7 +141,7 @@ describe('bot bidding', () => {
 
   it('reads the conventions as they were meant, and explains them', () => {
     const bergen = readAuction('N', a('1S P 3D'))
-    expect(bergen.shown.S).toMatchObject({ min: 8, max: 12, len: [4, 0, 0, 0] })
+    expect(bergen.shown.S).toMatchObject({ min: 8, max: 11, len: [4, 0, 0, 0] })
     expect(bergen.trump[0]).toBe('S')
     const landy = readAuction('N', a('1N 2C'))
     expect(landy.shown.E.len).toEqual([4, 4, 0, 0])

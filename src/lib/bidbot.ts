@@ -54,14 +54,20 @@ const ALERTS: Record<string, string> = {
   pup0: 'אין רביעייה או חמישייה במייג׳ור',
   smS: 'מראה 4 ספייד',
   smH: 'מראה 4 הארט',
-  jacoby: 'ג׳קובי: 4+ קלפי תמיכה, 13+ נקודות, מחייב למשחק',
+  jacoby: 'ג׳קובי: 4+ קלפי תמיכה, 12+ נקודות, מחייב למשחק',
+  jMin: 'יד חלשה, 12–14 נקודות (לא מראה קלאב)',
+  jSide: '15+ נקודות, 4+ קלפים בסדרה',
+  jClubs: '15+ נקודות, 4+ קלאב',
+  jBig: 'שישייה במייג׳ור, או 18–19 נקודות בלי רביעייה צדדית',
+  jAskS: 'שואל על קוצר',
+  jAskC: 'שואל על קיו-ביד',
   jShort: 'סינגלטון או חוסר בסדרה',
-  jMax: '18+ נקודות, בלי קוצר',
-  jMid: '15–17 נקודות, בלי קוצר',
-  jMin: 'מינימום, בלי קוצר',
-  bergen7: 'ברגן: 4 קלפי תמיכה, 7–9 נקודות',
-  bergen10: 'ברגן: 4 קלפי תמיכה, 10–12 נקודות',
-  pre3: 'חלש: 4 קלפי תמיכה, 0–6 נקודות',
+  jNone: 'אין קוצר',
+  jCue: 'קיו-ביד: אס, מלך או קוצר בסדרה',
+  jStop: 'יד חלשה, לא מתעניין בסלאם',
+  bergen7: 'ברגן: 4 קלפי תמיכה, 5–9 נקודות',
+  bergen10: 'ברגן: 4 קלפי תמיכה, 10–11 נקודות',
+  pre3: 'חלש: 4 קלפי תמיכה, 0–5 נקודות',
   splinter: 'ספלינטר: 4+ קלפי תמיכה, סינגלטון או חוסר בסדרה, ערכי משחק',
   drury: 'דרורי: תמיכה במייג׳ור, 10–11 נקודות',
   druYes: 'פתיחה מלאה',
@@ -102,7 +108,7 @@ const ALERTS: Record<string, string> = {
   minN: 'שני המינורים',
 }
 /** Partner has to answer these by the system. */
-const ASKS = ['stay', 'trH', 'trS', 'trC', 'trD', 'texH', 'texS', 'puppet', 'pup4', 'smS', 'smH', 'jacoby', 'drury', 'cbs', 'ogust', 'rkc', 'excl', 'qask', 'kings', 'lX', 'l2C', 'l2D', 'askMin', 'pc', 'majX', 'minN', 'low2', 'mich', 'strong2'] // prettier-ignore
+const ASKS = ['stay', 'trH', 'trS', 'trC', 'trD', 'texH', 'texS', 'puppet', 'pup4', 'smS', 'smH', 'jacoby', 'jAskS', 'jAskC', 'drury', 'cbs', 'ogust', 'rkc', 'excl', 'qask', 'kings', 'lX', 'l2C', 'l2D', 'askMin', 'pc', 'majX', 'minN', 'low2', 'mich', 'strong2'] // prettier-ignore
 
 const cheapest = (calls: string[], strain: string) => {
   const last = lastBid(calls)
@@ -194,7 +200,7 @@ export function readAuction(dealer: Seat, calls: string[]): Read {
       const t = last![1]
       if (pTag === 'rkc') return tag('dopi')
       const art = tags[i - 1]
-      if (isBid(rho) && !/^(lX|l2|strong2|cueR|force21|inv|weakRaise|og|pre3|jM|pup0|pos2)/.test(art) && art) return (length(t, 5), tag('ldd'))
+      if (isBid(rho) && !/^(lX|l2|strong2|cueR|force21|inv|weakRaise|og|pre3|j(Side|Clubs|Big|Stop|Ask|None)|pup0|pos2)/.test(art) && art) return (length(t, 5), tag('ldd'))
       if (opening === '1N' && !side && !mine.length && !ours.length && last === '1N' && !doubled.has(p)) return (pts(9, 37), doubled.add(s), tag('lX', true))
       if (opening === '2C' && !side && last === '2C') return (length('S', 4), length('H', 4), tag('majX', true))
       if (opener === s && mine.length === 1 && /^1[HS]$/.test(ours[0] ?? '') && ours[0][1] !== opening[1] && t !== 'N' && bidRank(last!) < bidRank('2' + ours[0][1]))
@@ -325,6 +331,27 @@ export function readAuction(dealer: Seat, calls: string[]): Read {
     const cue = t !== 'N' && natural[1 - k].includes(t) && !natural[k].includes(t)
     const partnerSuit = t !== 'N' && ours.some((b) => b[1] === t) && natural[k].includes(t)
 
+    // ---- after Jacoby 2NT: opener's answer, and what responder asks or shows over it ----
+    if (side && quiet && trump[k] && /^j/.test(pTag)) {
+      const m = trump[k]!
+      if (pTag === 'jacoby') {
+        if (c === '3C') return (pts(11, 14), tag('jMin', true))
+        if (c === '3N') return (ALL.forEach((q) => q !== m && cap(q, 3)), pts(15, 21), tag('jBig', true))
+        if (c === '3' + m) return (length('C', 4), pts(15, 21), tag('jClubs', true))
+        if (level === 3) return (nat(4), pts(15, 21), tag('jSide', true))
+      } else if (/^j(Min|Side|Clubs|Big)$/.test(pTag)) {
+        // Looking for a slam opposite a weak hand takes more.
+        if (level === 3) pts(pTag === 'jMin' ? 14 : 12, 37)
+        if (c === '3' + m) return tag('jAskS', true)
+        if (c === '3N') return tag('jAskC', true)
+        if (level === 3) return (cap(t, 1), tag('jShort', true))
+        if (c === '4' + m) return (pts(o.min, pTag === 'jMin' ? 17 : 15), tag('jStop'))
+      } else if (pTag === 'jAskS') {
+        if (c === '3N') return (ALL.forEach((q) => length(q, 2)), tag('jNone', true))
+        if (t !== m && t !== 'N') return (cap(t, 1), tag('jShort', true))
+      } else if (pTag === 'jAskC' && level === 4 && t !== m && t !== 'N') return tag('jCue', true)
+    }
+
     if (side && opener === p) {
       // ---- responder ----
       const m = opening[1] as Suit
@@ -337,8 +364,8 @@ export function readAuction(dealer: Seat, calls: string[]): Read {
       if (mine.length === 1 && one && quiet && isMajor(m)) {
         if (c === '2N' && !passed) return ((trump[k] = m), length(m, 4), pts(12, 37), (gf[k] = true), tag('jacoby', true))
         if (c === '3C') return ((trump[k] = m), length(m, 4), pts(5, 9), tag('bergen7', true))
-        if (c === '3D') return ((trump[k] = m), length(m, 4), pts(8, 12), tag('bergen10', true))
-        if (c === '3' + m) return ((trump[k] = m), length(m, 4), pts(0, 6), tag('pre3'))
+        if (c === '3D') return ((trump[k] = m), length(m, 4), pts(8, 11), tag('bergen10', true))
+        if (c === '3' + m) return ((trump[k] = m), length(m, 4), pts(0, 5), tag('pre3'))
         if (t !== 'N' && t !== m && level === cheapest(prev, t) + 2) return ((trump[k] = m), length(m, 4), cap(t, 1), pts(9, 15), (gf[k] = true), tag('splinter', true))
         if (c === '2C' && passed) return ((trump[k] = m), length(m, 3), pts(8, 11), tag('drury', true))
       }
@@ -396,13 +423,6 @@ export function readAuction(dealer: Seat, calls: string[]): Read {
     if (side) {
       // ---- opener again ----
       const m = opening[1] as Suit
-      if (pTag === 'jacoby') {
-        if (level === 3 && t === 'N') return (pts(15, 17), tag('jMid', true))
-        if (level === 3 && t === m) return (pts(17, 21), tag('jMax', true))
-        if (level === 3) return (cap(t, 1), tag('jShort', true))
-        if (t === m) return (pts(11, 14), tag('jMin'))
-        return (nat(5), void (o.forcing = true))
-      }
       if (pTag === 'ogust' && level === 3 && t !== 'N') {
         const n = 'CDHS'.indexOf(t)
         pts(n < 2 ? 5 : 8, n < 2 ? 8 : 10)
@@ -545,6 +565,10 @@ const tops = (h: string) => [...h].filter((r) => 'AKQ'.includes(r)).length
 const goodSuit = (h: string) => tops(h) >= 2 || honours(h) >= 3
 /** A stopper in a suit (no holding given = they bid notrump: nothing to stop). */
 const stopper = (h = 'A') => h[0] === 'A' || (h.length >= 2 && h[0] === 'K') || (h.length >= 3 && h[0] === 'Q') || (h.length >= 4 && h[0] === 'J')
+/** First or second-round control of a suit. */
+const control = (x: Hand, s: string) => /[AK]/.test(x.h[ix(s)]) || x.len[ix(s)] <= 1
+/** A side suit without one. */
+const openSuit = (x: Hand, trump: string) => [...ALL].reverse().find((s) => s !== trump && !control(x, s))
 /** The suits by length, longest first; equal ones the higher first. */
 const byLength = (x: Hand) => [...ALL].sort((a, b) => x.len[ix(b)] - x.len[ix(a)] || ix(a) - ix(b))
 
@@ -766,13 +790,44 @@ function answer(c: Ctx): string | null {
       return x.len[ix(pTag[2])] >= 4 ? '4' + pTag[2] : '3N'
     case 'jacoby': {
       const m = c.trump!
-      const short = [...ALL].reverse().find((s) => s !== m && x.len[ix(s)] <= 1)
-      if (short) return '3' + short
-      return x.hcp >= 18 ? '3' + m : x.hcp >= 15 ? '3N' : '4' + m
+      if (x.hcp < 15) return '3C'
+      const side = byLength(x).find((s) => s !== m && x.len[ix(s)] >= 4)
+      return side === 'C' ? '3' + m : side ? '3' + side : '3N'
+    }
+    case 'jMin':
+    case 'jSide':
+    case 'jClubs':
+    case 'jBig': {
+      const m = c.trump!
+      const have = support(x, m) + c.p.min
+      // Room to look for a slam: my short suit, a suit without a control, or else partner's short suit.
+      if (have >= 29) {
+        const free = (b: string) => bidRank(b) > bidRank(lastBid(calls)!)
+        const short = ALL.find((s) => s !== m && x.len[ix(s)] <= 1 && room(s) === 3)
+        if (short) return '3' + short
+        if (have >= 31 && openSuit(x, m) && free('3N')) return '3N'
+        if (free('3' + m)) return '3' + m
+      }
+      return have >= 32 ? '4N' : '4' + m
+    }
+    case 'jAskS': {
+      const short = ALL.find((s) => s !== c.trump && x.len[ix(s)] <= 1)
+      return short ? room(short) + short : '3N'
+    }
+    case 'jAskC': {
+      const m = c.trump!
+      const cue = [...ALL].reverse().find((s) => room(s) === 4 && bidRank('4' + s) < bidRank('4' + m) && control(x, s))
+      return '4' + (cue ?? m)
+    }
+    case 'jCue': {
+      // Partner skipped the suit I worried about: two quick losers there.
+      const m = c.trump!
+      const open = openSuit(x, m)
+      const cue = pard.at(-1)!
+      return support(x, m) + c.p.min >= 31 && !(open && bidRank('4' + open) < bidRank(cue)) ? '4N' : '4' + m
     }
     case 'jShort':
-    case 'jMax':
-    case 'jMid': {
+    case 'jNone': {
       const m = c.trump!
       // Strength facing partner's shortness is wasted.
       const waste = pTag === 'jShort' ? hcpOf([x.h[ix(pard.at(-1)![1])].replace('A', '')]) : 0
@@ -981,11 +1036,13 @@ function respond(c: Ctx, op: string, rho: string): string {
   // ---- they passed ----
   const short = [...ALL].reverse().find((s) => s !== t && x.len[ix(s)] <= 1)
   if (isMajor(t) && n >= 3) {
+    // Bergen 3♣ from a good five; weaker hands jump to three of the major.
+    const bergen = pts >= 6 || (pts === 5 && tops(x.h[ix(t)]) > 0)
     if (passed) {
       if (pts >= 10) return '2C'
-      if (n >= 4 && pts >= 7) return '3C'
+      if (n >= 4 && bergen) return '3C'
     } else if (n >= 4) {
-      if (pts >= 13) {
+      if (pts >= 13 || x.hcp >= 12) {
         if (short && x.hcp >= 9 && x.hcp <= 14) {
           const l = room(short) + 2
           if (bidRank(l + short) < bidRank('4' + t)) return l + short
@@ -995,11 +1052,11 @@ function respond(c: Ctx, op: string, rho: string): string {
       }
       if (n >= 5 && x.hcp < 10 && pts >= 6) return '4' + t
       if (pts >= 10) return '3D'
-      if (pts >= 7) return '3C'
+      if (bergen) return '3C'
       if (pts >= 4 || (pts >= 2 && !vul)) return '3' + t
       return 'P'
     }
-    if (n >= 4 && pts >= 3 && pts < 7) return '3' + t
+    if (n >= 4 && pts >= 3 && !bergen) return '3' + t
     if (pts >= 13 && !passed) {
       const side = byLength(x).find((s) => s !== t && x.len[ix(s)] >= (s === 'H' ? 5 : 4) && room(s) === 2)
       if (side) return '2' + side
