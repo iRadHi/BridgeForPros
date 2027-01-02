@@ -368,6 +368,7 @@
   object-fit: cover;
 }
 .mcard.strip i {
+  font-size: 1.2em;
   font-style: normal;
 }
 .mcard.strip.dim {

@@ -40,11 +40,11 @@ function index(suit: string, r: string) {
     x += GLYPH[c][0] * sx
     return `<path d="${GLYPH[c][1]}" transform="translate(${at.toFixed(1)} 33) scale(${sx.toFixed(3)} ${sy})"/>`
   })
-  return letters.join('') + pip(suit, 15.5, 48, 21)
+  return letters.join('') + pip(suit, 16, 50, 28)
 }
 
-const L = 38
-const R = 62
+const L = 41
+const R = 59
 const rows = (ys: number[]): [number, number][] => ys.flatMap((y): [number, number][] => [[L, y], [R, y]])
 const FOUR = [24, 55.3, 86.7, 118]
 const PIPS: Record<string, [number, number][]> = {
@@ -111,8 +111,8 @@ function draw(c: string) {
   const [suit, r] = c
   const corner = index(suit, r)
   let middle: string
-  if (r === 'A') middle = pip(suit, 50, 71, suit === 'S' ? 50 : 44)
-  else if (PIPS[r]) middle = PIPS[r].map(([x, y]) => pip(suit, x, y, 15.5, y > 71)).join('')
+  if (r === 'A') middle = pip(suit, 50, 71, suit === 'S' ? 44 : 40)
+  else if (PIPS[r]) middle = PIPS[r].map(([x, y]) => pip(suit, x, y, 14, y > 71)).join('')
   else {
     const fig = half(suit, r)
     middle = `<rect x="29.5" y="12" width="41" height="118" rx="3" fill="#fff8e4" stroke="${GOLD}" stroke-width="1"/><g>${fig}</g><g transform="rotate(180 50 71)">${fig}</g><path d="M30 71H70" stroke="${GOLD}" stroke-width="1.8"/>${pip(suit, 35, 20, 8.5)}${pip(suit, 65, 122, 8.5, true)}`
