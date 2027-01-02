@@ -153,6 +153,11 @@ export const Snd = {
   win() {
     ;[523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => tone(f, i * 0.11, 0.34, 'triangle', 0.26))
   },
+  /** A puzzle solved: a quiet rising chord that rings out, with the confetti. */
+  solved() {
+    ;[523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.09, 0.7, 'sine', 0.05))
+    tone(2093, 0.4, 0.8, 'sine', 0.012)
+  },
   soft() {
     ;[392, 523.25, 659.25].forEach((f, i) => tone(f, i * 0.14, 0.3, 'triangle', 0.2))
   },

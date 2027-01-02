@@ -202,6 +202,7 @@ function Play({ p, mine, save, unsaved }: { p: Puzzle; mine: Progress; save: (ch
         setMistake(m)
         const seconds = Math.round((Date.now() - started) / 1000)
         const solved = !m && tricksNS(stateOf(p, played)) >= p.goal
+        if (solved) Snd.solved()
         save({
           tries: mine.tries + 1,
           ...(helped.current && { helped: true }),
