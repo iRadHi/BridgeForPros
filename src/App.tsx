@@ -25,7 +25,7 @@ import MoreMenu from './components/MoreMenu'
 import { ChatButton, ChatLink, ChatPanel, ChatToast } from './components/Chat'
 import { ChatProvider } from './lib/chat'
 
-/** Admin only for now, so nobody else downloads it. */
+/** Loaded only when opened: it brings all the puzzles with it. */
 const DoubleDummy = lazy(() => import('./pages/DoubleDummy'))
 
 /** A password lasts 6 months; null = initial / admin-set password, change now. */
@@ -64,12 +64,6 @@ function Shell() {
     )
 
   const staff = profile.role !== 'player'
-  const profileLink = (
-    <NavLink to="/profile">
-      <Icon name="solo" />
-      פרופיל
-    </NavLink>
-  )
 
   return (
     <>
@@ -100,25 +94,29 @@ function Shell() {
             <MatchBadge />
           </NavLink>
           <ChatButton />
-          {profile.role === 'admin' ? (
-            <MoreMenu paths={['/dd', '/users', '/logins', '/profile']}>
-              <NavLink to="/dd">
-                <Icon name="dd" />
-                <span dir="ltr">DoubleDummy</span>
-              </NavLink>
-              <NavLink to="/users">
-                <Icon name="online" />
-                משתמשים
-              </NavLink>
-              <NavLink to="/logins">
-                <Icon name="login" />
-                התחברויות
-              </NavLink>
-              {profileLink}
-            </MoreMenu>
-          ) : (
-            profileLink
-          )}
+          <MoreMenu paths={['/dd', '/users', '/logins', '/profile']}>
+            <NavLink to="/dd">
+              <Icon name="dd" />
+              <span dir="ltr">DoubleDummy</span>
+              <small className="beta">BETA</small>
+            </NavLink>
+            {profile.role === 'admin' && (
+              <>
+                <NavLink to="/users">
+                  <Icon name="online" />
+                  משתמשים
+                </NavLink>
+                <NavLink to="/logins">
+                  <Icon name="login" />
+                  התחברויות
+                </NavLink>
+              </>
+            )}
+            <NavLink to="/profile">
+              <Icon name="solo" />
+              פרופיל
+            </NavLink>
+          </MoreMenu>
         </nav>
         <span className="user">
           <span className="hide-sm">
@@ -149,16 +147,14 @@ function Shell() {
           {!staff && <Route path="/hw/:id" element={<PlayerHomework />} />}
           {profile.role === 'admin' && <Route path="/users" element={<AdminUsers />} />}
           {profile.role === 'admin' && <Route path="/logins" element={<AdminLogins />} />}
-          {profile.role === 'admin' && (
-            <Route
-              path="/dd/:id?"
-              element={
-                <Suspense fallback={<div className="center">טוען…</div>}>
-                  <DoubleDummy />
-                </Suspense>
-              }
-            />
-          )}
+          <Route
+            path="/dd/:id?"
+            element={
+              <Suspense fallback={<div className="center">טוען…</div>}>
+                <DoubleDummy />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

@@ -1,6 +1,6 @@
 /**
  * DoubleDummy: card puzzles with all four hands open. The person plays all four; solved = N-S reach the goal
- * and E-W defended as well as possible. Admin only for now. Progress and notes are saved on the server.
+ * and E-W defended as well as possible. Progress and notes are saved on the server.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { NEW, loadProgress, saveProgress, type Progress, type ProgressMap } from
 import puzzleData from '../lib/ddPuzzles.json'
 import { legalCards, replay, type Deal, type PlayState } from '../lib/play'
 import { Snd } from '../lib/sound'
+import Confetti from '../components/Confetti'
 import Icon from '../components/Icon'
 import { SeatPlate, TableView, TrickCards } from '../components/match/Table'
 
@@ -122,7 +123,9 @@ function List({ progress }: { progress: ProgressMap }) {
   return (
     <section>
       <div className="row spread">
-        <h2 dir="ltr">DoubleDummy</h2>
+        <h2 dir="ltr">
+          DoubleDummy <small className="beta">BETA</small>
+        </h2>
         <span className="muted">
           נפתרו {solved} מתוך {PUZZLES.length}
         </span>
@@ -151,7 +154,8 @@ function List({ progress }: { progress: ProgressMap }) {
         {inLevel(level).map((p, i) => {
           const time = progress[p.id]?.seconds ?? null
           return (
-            <button key={p.id} type="button" className={time !== null ? 'solved' : ''} aria-label={`חידה ${i + 1}`} onClick={() => navigate(`/dd/${p.id}`)}>
+            <button key={p.id} type="button" className={time !== null ? 'solved' : ''} aria-label={`חידה ${i + 1}${time !== null ? ', נפתרה' : ''}`} onClick={() => navigate(`/dd/${p.id}`)}>
+              {time !== null && <Icon name="check" size={16} />}
               <b>{i + 1}</b>
               <small>{time !== null ? clock(time) : `${size(p)} קלפים`}</small>
             </button>
@@ -260,6 +264,7 @@ function Play({ p, mine, save, unsaved }: { p: Puzzle; mine: Progress; save: (ch
 
   return (
     <div className="mscreen lesson" role="dialog" aria-modal="true">
+      {won && <Confetti />}
       <header className="mtop" dir="rtl">
         <button type="button" className="mtop-back" title="חזרה" aria-label="חזרה" onClick={close}>
           <Icon name="back" />
